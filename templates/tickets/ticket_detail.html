@@ -14,6 +14,10 @@
     <span class="badge badge-{{ ticket.priority|lower }}">{{ ticket.priority }}</span>
     <span class="badge badge-{{ sla.tone }}">{{ sla.text }}</span>
     {% include "tickets/partials/help_tip.html" with note="Status, priority and SLA of this ticket. SLA counts from creation time and only applies while the ticket is NEW or PROCESSING." %}
+    {% if is_requester and status == 'NEW' and ticket.created_by_id == user.pk %}
+        <div class="spacer"></div>
+        <a class="btn btn-secondary" href="{% url 'tickets:edit' ticket.pk %}">Edit ticket</a>
+    {% endif %}
 </div>
 
 <div class="columns">
@@ -25,8 +29,8 @@
             {% if attachments %}
             <div class="attachments">
                 {% for attachment in attachments %}
-                    <a href="{{ attachment.url.url }}" target="_blank" rel="noopener">
-                        <img class="attachment-tile" src="{{ attachment.url.url }}" alt="{{ attachment.filename }}">
+                    <a href="{{ attachment.url.url }}" data-lightbox="{{ attachment.filename }}" target="_blank" rel="noopener">
+                        <img class="attachment-tile" src="{{ attachment.url.url }}" alt="{{ attachment.filename }}" loading="lazy">
                     </a>
                 {% endfor %}
             </div>
@@ -55,11 +59,15 @@
                 <div class="composer-actions">
                     <label class="attach-link">
                         📎 Attach image (.png/.jpg, ≤5MB)
-                        <input type="file" name="images" accept=".png,.jpg,.jpeg,image/png,image/jpeg" multiple>
+                        {# One image per comment, like the comment API #}
+                        <input type="file" name="attachment" accept=".png,.jpg,.jpeg,image/png,image/jpeg"
+                               data-preview="comment-preview" data-preview-error="comment-attach-error">
                     </label>
                     <div class="spacer"></div>
                     <button type="submit" class="btn btn-primary">Send</button>
                 </div>
+                <span class="field-error" id="comment-attach-error" hidden></span>
+                <div class="preview-list" id="comment-preview" hidden></div>
             </form>
             {% else %}
             <p class="cell-muted">Comments are locked because this ticket is {{ status }}.</p>
@@ -115,6 +123,7 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="{% static 'js/image-preview.js' %}"></script>
 <script>
     // Open / close modals (UI only, no fetch)
     document.addEventListener("click", (e) => {

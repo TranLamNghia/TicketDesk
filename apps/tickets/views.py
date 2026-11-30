@@ -1,10 +1,29 @@
+from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.db import transaction
 from django.db.models import Q
-from django.urls import reverse_lazy
-from django.views.generic import CreateView, DetailView, ListView, TemplateView
+from django.shortcuts import redirect
+from django.urls import reverse, reverse_lazy
+from django.views.generic import (
+    CreateView,
+    DetailView,
+    ListView,
+    TemplateView,
+    UpdateView,
+)
+from rest_framework.exceptions import Throttled
 
 from apps.users.models import User
+from apps.tickets.api.throttles import enforce_ticket_creation_quota
+from apps.tickets.forms import TicketForm
 from apps.tickets.models import Ticket, TicketHistory
+from .services import (
+    REQUESTER_EDITABLE_FIELDS,
+    TicketConflictError,
+    add_ticket_attachments,
+    remove_ticket_attachments,
+    validate_ticket_update,
+)
 from .selectors import (
     annotate_ticket_status,
     count_solved_ticket_per_IT_Support,
@@ -70,13 +89,70 @@ class TicketDetailView(LoginRequiredMixin, TicketQuerysetMixin, DetailView):
 
 class TicketCreateView(LoginRequiredMixin, CreateView):
     model = Ticket
-    fields = ("title", "description", "category", "priority")
+    form_class = TicketForm
     template_name = "tickets/ticket_form.html"
     success_url = reverse_lazy("tickets:list")
 
     def form_valid(self, form):
-        form.instance.created_by = self.request.user
-        return super().form_valid(form)
+        # US06 KB4: same 5/hour and 20/day limit as the API
+        try:
+            enforce_ticket_creation_quota(self.request.user)
+        except Throttled as ex:
+            form.add_error(None, str(ex.detail))
+            return self.form_invalid(form)
+
+        with transaction.atomic():
+            form.instance.created_by = self.request.user
+            self.object = form.save()
+            TicketHistory.objects.create(
+                ticket=self.object, status=TicketHistory.Status.NEW
+            )
+            add_ticket_attachments(self.object, form.cleaned_data["attachments"])
+
+        messages.success(self.request, "Ticket created.")
+        return redirect(self.get_success_url())
+
+
+class TicketUpdateView(LoginRequiredMixin, TicketQuerysetMixin, UpdateView):
+    """Requester edits their own ticket while it is still NEW (same rule as the API)."""
+
+    model = Ticket
+    form_class = TicketForm
+    context_object_name = "ticket"
+    template_name = "tickets/ticket_form.html"
+
+    def _check_editable(self):
+        # PermissionDenied (not the owner / not a requester) becomes a 403;
+        # a ticket that is no longer NEW sends the user back to the detail page.
+        self.object = self.get_object()
+        try:
+            validate_ticket_update(
+                self.object, self.request.user, REQUESTER_EDITABLE_FIELDS
+            )
+        except TicketConflictError as ex:
+            messages.warning(self.request, ex.messages[0])
+            return redirect("tickets:detail", pk=self.object.pk)
+        return None
+
+    def get(self, request, *args, **kwargs):
+        return self._check_editable() or super().get(request, *args, **kwargs)
+
+    def post(self, request, *args, **kwargs):
+        return self._check_editable() or super().post(request, *args, **kwargs)
+
+    def form_valid(self, form):
+        with transaction.atomic():
+            self.object = form.save()
+            remove_ticket_attachments(
+                self.object, form.cleaned_data["remove_attachments"]
+            )
+            add_ticket_attachments(self.object, form.cleaned_data["attachments"])
+
+        messages.success(self.request, "Ticket updated.")
+        return redirect(self.get_success_url())
+
+    def get_success_url(self):
+        return reverse("tickets:detail", kwargs={"pk": self.object.pk})
 
 
 class TicketStatsView(LoginRequiredMixin, TemplateView):

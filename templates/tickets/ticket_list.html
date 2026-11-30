@@ -21,9 +21,9 @@
         <span class="badge badge-closed">– Closed</span>
     </div>
 {% else %}
-    {# ---------- 03 · Queue (IT Support / IT Manager) ---------- #}
+    {# ---------- 03 · Ticket List (IT Support / IT Manager) ---------- #}
     <div class="page-header">
-        <h1 class="page-title">Queue</h1>
+        <h1 class="page-title">Ticket List</h1>
         <span class="badge badge-new">{{ page_obj.paginator.count|default:0 }} tickets</span>
         {% include "tickets/partials/help_tip.html" with note="Shared queue. Claim a NEW ticket to start working on it. Each IT Support can hold only 1 PROCESSING ticket; REOPEN tickets come back to you automatically when you are free." %}
         <div class="spacer"></div>
@@ -46,7 +46,7 @@
       hx-push-url="true">
     <label class="field field-grow">
         <span class="field-label">Search</span>
-        <input class="field-input" type="search" name="q" value="{{ request.GET.q|default:'' }}" placeholder="🔍  Search title or description…">
+        <input class="field-input" type="search" name="q" value="{{ request.GET.q|default:'' }}" placeholder="Search title or description…">
     </label>
 
     <label class="field field-fixed">

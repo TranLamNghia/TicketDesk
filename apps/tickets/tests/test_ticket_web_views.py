@@ -231,3 +231,84 @@ class TestWebMyAssignedTickets:
 
         assert response.status_code == 302
         assert response.url == reverse("tickets:list")
+
+
+def ticket_with_status(status, owner=None, assignee=None):
+    ticket = TicketFactory(
+        created_by=owner or UserFactory(role=User.Role.REQUESTER), assignee=assignee
+    )
+    TicketHistoryFactory(ticket=ticket, status=status)
+    return ticket
+
+
+def action_url(ticket, name):
+    return reverse("tickets:action", args=[ticket.pk, name])
+
+
+class TestWebActionPosts:
+    def latest_status(self, ticket):
+        return ticket.status_history.order_by("-update_status_at").first().status
+
+    def test_requester_closes_solved_ticket(self, client, requester):
+        ticket = ticket_with_status(TicketHistory.Status.SOLVED, owner=requester)
+
+        response = client.post(action_url(ticket, "close"))
+
+        assert response.status_code == 302
+        assert self.latest_status(ticket) == TicketHistory.Status.CLOSED
+
+    def test_requester_reopens_with_reason(self, client, requester):
+        support = UserFactory(role=User.Role.IT_SUPPORT)
+        ticket = ticket_with_status(
+            TicketHistory.Status.SOLVED, owner=requester, assignee=support
+        )
+
+        client.post(action_url(ticket, "reopen"), {"reason": "Still broken"})
+
+        assert self.latest_status(ticket) == TicketHistory.Status.REOPEN
+
+    def test_requester_cancels_new_ticket(self, client, requester):
+        ticket = ticket_with_status(TicketHistory.Status.NEW, owner=requester)
+
+        client.post(action_url(ticket, "cancel"))
+
+        assert self.latest_status(ticket) == TicketHistory.Status.CANCELLED
+
+    def test_assignee_resumes_reopen_ticket(self, client):
+        support = UserFactory(role=User.Role.IT_SUPPORT)
+        client.force_login(support)
+        ticket = ticket_with_status(TicketHistory.Status.REOPEN, assignee=support)
+
+        client.post(action_url(ticket, "resume"))
+
+        assert self.latest_status(ticket) == TicketHistory.Status.PROCESSING
+
+    def test_manager_changes_priority(self, client):
+        manager = UserFactory(role=User.Role.IT_MANAGER)
+        client.force_login(manager)
+        ticket = ticket_with_status(TicketHistory.Status.NEW)
+
+        client.post(action_url(ticket, "priority"), {"priority": "URGENT"})
+
+        ticket.refresh_from_db()
+        assert ticket.priority == Ticket.Priority.URGENT
+
+    def test_requester_cannot_use_staff_actions(self, client, requester):
+        ticket = ticket_with_status(TicketHistory.Status.NEW, owner=requester)
+
+        response = client.post(
+            action_url(ticket, "reject"), {"reason": "x"}, follow=True
+        )
+
+        assert self.latest_status(ticket) == TicketHistory.Status.NEW
+        assert "not allowed" in response.content.decode()
+
+    def test_reject_without_reason_shows_error(self, client):
+        support = UserFactory(role=User.Role.IT_SUPPORT)
+        client.force_login(support)
+        ticket = ticket_with_status(TicketHistory.Status.PROCESSING, assignee=support)
+
+        response = client.post(action_url(ticket, "reject"), follow=True)
+
+        assert self.latest_status(ticket) == TicketHistory.Status.PROCESSING
+        assert "reason" in response.content.decode().lower()

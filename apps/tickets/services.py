@@ -476,6 +476,22 @@ def validate_ticket_update(ticket: Ticket, user: User, fields) -> None:
         )
 
 
+@transaction.atomic
+def change_ticket_priority(ticket_id, user: User, priority: str) -> Ticket:
+    if priority not in Ticket.Priority.values:
+        raise ValidationError("Invalid priority.")
+
+    ticket = Ticket.objects.select_for_update().get(pk=ticket_id)
+    validate_ticket_update(ticket, user, {"priority"})
+
+    if ticket.priority != priority:
+        ticket.priority = priority
+        ticket.save(update_fields=["priority"])
+        transaction.on_commit(invalidate_overview_kpis_cache)
+
+    return ticket
+
+
 def validate_comment_permission(ticket: Ticket, author: User) -> None:
     """
     | Status                              | Who can comment                    |

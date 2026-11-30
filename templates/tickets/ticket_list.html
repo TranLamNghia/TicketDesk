@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}{% if user.role == 'REQUESTER' %}My tickets{% else %}Queue{% endif %} - TicketDesk{% endblock %}
+{% block title %}{% if user.role == 'REQUESTER' or is_mine %}My tickets{% else %}Queue{% endif %} - TicketDesk{% endblock %}
 
 {% block content %}
 {% if user.role == 'REQUESTER' %}
@@ -21,11 +21,17 @@
         <span class="badge badge-closed">– Closed</span>
     </div>
 {% else %}
-    {# ---------- 03 · Ticket List (IT Support / IT Manager) ---------- #}
+    {# ---------- 03 · Ticket List / My tickets (IT Support / IT Manager) ---------- #}
     <div class="page-header">
-        <h1 class="page-title">Ticket List</h1>
-        <span class="badge badge-new">{{ page_obj.paginator.count|default:0 }} tickets</span>
-        {% include "tickets/partials/help_tip.html" with note="Shared queue. Claim a NEW ticket to start working on it. Each IT Support can hold only 1 PROCESSING ticket; REOPEN tickets come back to you automatically when you are free." %}
+        {% if is_mine %}
+            <h1 class="page-title">My tickets</h1>
+            <span class="badge badge-new">{{ page_obj.paginator.count|default:0 }} tickets</span>
+            {% include "tickets/partials/help_tip.html" with note="Tickets currently assigned to you. Each IT Support can hold only 1 PROCESSING ticket; REOPEN tickets come back to you automatically when you are free." %}
+        {% else %}
+            <h1 class="page-title">Ticket List</h1>
+            <span class="badge badge-new">{{ page_obj.paginator.count|default:0 }} tickets</span>
+            {% include "tickets/partials/help_tip.html" with note="Shared queue. Claim a NEW ticket to start working on it. Each IT Support can hold only 1 PROCESSING ticket; REOPEN tickets come back to you automatically when you are free." %}
+        {% endif %}
         <div class="spacer"></div>
         {# TODO: current PROCESSING ticket and REOPEN count of request.user are not in the view context yet #}
         <div class="workload">
@@ -39,8 +45,8 @@
 {# Filters: htmx swaps only the table partial. Options come from TicketFilterForm. #}
 <form class="filters{% if user.role != 'REQUESTER' %} wide{% endif %}"
       method="get"
-      action="{% url 'tickets:list' %}"
-      hx-get="{% url 'tickets:list' %}"
+      action="{{ request.path }}"
+      hx-get="{{ request.path }}"
       hx-trigger="input changed delay:500ms from:input[name='q'], change from:select, submit"
       hx-target="#ticket-table"
       hx-push-url="true">

@@ -99,7 +99,29 @@ class TicketListView(LoginRequiredMixin, TicketQuerysetMixin, ListView):
         context["has_filters"] = bool(
             {"q", "status", "priority", "category"} & self.filter_form.filters().keys()
         )
+        context["is_mine"] = False
 
+        return context
+
+
+class MyAssignedTicketListView(TicketListView):
+    """
+    "My tickets" of IT Support / IT Manager: same page as the Ticket List,
+    limited to the tickets currently assigned to the logged-in user.
+    """
+
+    def dispatch(self, request, *args, **kwargs):
+        # A Requester's own list already lives at tickets:list
+        if request.user.is_authenticated and request.user.role == User.Role.REQUESTER:
+            return redirect("tickets:list")
+        return super().dispatch(request, *args, **kwargs)
+
+    def get_queryset(self):
+        return super().get_queryset().filter(assignee=self.request.user)
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["is_mine"] = True
         return context
 
 

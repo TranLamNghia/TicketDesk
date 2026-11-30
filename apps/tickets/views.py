@@ -1,6 +1,5 @@
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.contrib.postgres.search import SearchVector
-from django.db.models import Prefetch
+from django.db.models import Prefetch, Q
 from django.urls import reverse_lazy
 from django.views.generic import CreateView, DetailView, ListView, TemplateView
 
@@ -29,9 +28,7 @@ class TicketQuerysetMixin:
 
         q = self.request.GET.get("q")
         if q:
-            qs = qs.annotate(
-                search=SearchVector("title", "description"),
-            ).filter(search=q)
+            qs = qs.filter(Q(title__icontains=q) | Q(description__icontains=q))
 
         return qs
 

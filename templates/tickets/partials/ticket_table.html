@@ -81,8 +81,8 @@
 {% else %}
     <div class="data-table">
         <div class="empty-state">
-            {% if request.GET.q %}
-                No tickets found matching "<strong>{{ request.GET.q }}</strong>".
+            {% if has_filters %}
+                No tickets match the current filters.
             {% else %}
                 No tickets found.
             {% endif %}

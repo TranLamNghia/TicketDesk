@@ -2,7 +2,7 @@ from pathlib import Path
 
 from django import forms
 
-from apps.tickets.models import AttachmentTicket, Ticket
+from apps.tickets.models import AttachmentTicket, Category, Ticket, TicketHistory
 from apps.tickets.validators import ALLOWED_IMAGE_EXTENSIONS, MAX_ATTACHMENT_SIZE
 
 
@@ -72,3 +72,33 @@ class TicketForm(forms.ModelForm):
         if not description:
             raise forms.ValidationError("Description cannot be empty.")
         return description
+
+
+class TicketFilterForm(forms.Form):
+    """
+    Filters of the ticket list (GET params). An invalid value is simply
+    ignored: only fields that pass validation end up in cleaned_data.
+    """
+
+    # value -> label shown in "Sort by"; "" is the queue default
+    ORDERING_CHOICES = (
+        ("", "Priority, then oldest"),
+        ("-created_at", "Newest first"),
+        ("created_at", "Oldest first"),
+    )
+
+    q = forms.CharField(required=False)
+    status = forms.ChoiceField(
+        choices=(("", "All"), *TicketHistory.Status.choices), required=False
+    )
+    priority = forms.ChoiceField(
+        choices=(("", "All"), *Ticket.Priority.choices), required=False
+    )
+    category = forms.ModelChoiceField(
+        queryset=Category.objects.all(), required=False, empty_label="All"
+    )
+    ordering = forms.ChoiceField(choices=ORDERING_CHOICES, required=False)
+
+    def filters(self) -> dict:
+        self.is_valid()
+        return {name: value for name, value in self.cleaned_data.items() if value}

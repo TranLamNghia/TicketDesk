@@ -131,3 +131,71 @@ class TestWebEditTicket:
         response = client.get(reverse("tickets:edit", args=[ticket.pk]))
 
         assert response.status_code == 403
+
+
+class TestWebListFilters:
+    @pytest.fixture
+    def support(self, client):
+        user = UserFactory(role=User.Role.IT_SUPPORT)
+        client.force_login(user)
+        return user
+
+    def listed(self, client, **params):
+        response = client.get(reverse("tickets:list"), params)
+        assert response.status_code == 200
+        return [t.pk for t in response.context["tickets"]]
+
+    def test_filter_by_priority(self, client, support):
+        urgent = TicketFactory(priority=Ticket.Priority.URGENT)
+        TicketFactory(priority=Ticket.Priority.LOW)
+
+        assert self.listed(client, priority="URGENT") == [urgent.pk]
+
+    def test_filter_by_category(self, client, support):
+        network = CategoryFactory(name="Network")
+        ticket = TicketFactory(category=network)
+        TicketFactory(category=CategoryFactory(name="Printer"))
+
+        assert self.listed(client, category=network.pk) == [ticket.pk]
+
+    def test_filters_combine(self, client, support):
+        network = CategoryFactory(name="Network")
+        match = TicketFactory(category=network, priority=Ticket.Priority.HIGH)
+        TicketFactory(category=network, priority=Ticket.Priority.LOW)
+        TicketFactory(priority=Ticket.Priority.HIGH)
+
+        assert self.listed(client, category=network.pk, priority="HIGH") == [match.pk]
+
+    def test_invalid_values_are_ignored(self, client, support):
+        TicketFactory()
+        TicketFactory()
+
+        tickets = self.listed(
+            client, priority="BOGUS", category="not-a-uuid", ordering="title"
+        )
+        assert len(tickets) == 2
+
+    def test_queue_default_sort_is_priority_then_oldest(self, client, support):
+        low = TicketFactory(priority=Ticket.Priority.LOW)
+        urgent_old = TicketFactory(priority=Ticket.Priority.URGENT)
+        urgent_new = TicketFactory(priority=Ticket.Priority.URGENT)
+
+        assert self.listed(client) == [urgent_old.pk, urgent_new.pk, low.pk]
+
+    def test_sort_newest_first(self, client, support):
+        first = TicketFactory()
+        second = TicketFactory()
+
+        assert self.listed(client, ordering="-created_at") == [second.pk, first.pk]
+        assert self.listed(client, ordering="created_at") == [first.pk, second.pk]
+
+    def test_filter_options_are_rendered(self, client, support):
+        CategoryFactory(name="Network")
+
+        html = client.get(
+            reverse("tickets:list"), {"priority": "HIGH"}
+        ).content.decode()
+
+        assert '<option value="HIGH" selected>' in html
+        assert ">Network</option>" in html
+        assert "Newest first" in html

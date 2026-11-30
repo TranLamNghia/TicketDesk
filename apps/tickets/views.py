@@ -18,7 +18,7 @@ from rest_framework.exceptions import Throttled
 
 from apps.users.models import User
 from apps.tickets.api.throttles import enforce_ticket_creation_quota
-from apps.tickets.forms import TicketForm
+from apps.tickets.forms import TicketFilterForm, TicketForm
 from apps.tickets.models import Ticket, TicketHistory
 from .services import (
     REQUESTER_EDITABLE_FIELDS,
@@ -29,6 +29,7 @@ from .services import (
     create_comment,
 )
 from .selectors import (
+    PRIORITY_RANK,
     annotate_ticket_status,
     count_solved_ticket_per_IT_Support,
     count_ticket_by_status,
@@ -46,14 +47,6 @@ class TicketQuerysetMixin:
         if self.request.user.role == User.Role.REQUESTER:
             qs = qs.filter(created_by=self.request.user)
 
-        q = self.request.GET.get("q")
-        if q:
-            qs = qs.filter(Q(title__icontains=q) | Q(description__icontains=q))
-
-        status = self.request.GET.get("status")
-        if status in TicketHistory.Status.values:
-            qs = qs.filter(current_status=status)
-
         return qs
 
 
@@ -68,13 +61,44 @@ class TicketListView(LoginRequiredMixin, TicketQuerysetMixin, ListView):
             return ["tickets/partials/ticket_table.html"]
         return [self.template_name]
 
+    def get_queryset(self):
+        self.filter_form = TicketFilterForm(self.request.GET)
+        filters = self.filter_form.filters()
+        qs = super().get_queryset()
+
+        if "q" in filters:
+            qs = qs.filter(
+                Q(title__icontains=filters["q"])
+                | Q(description__icontains=filters["q"])
+            )
+        if "status" in filters:
+            qs = qs.filter(current_status=filters["status"])
+        if "priority" in filters:
+            qs = qs.filter(priority=filters["priority"])
+        if "category" in filters:
+            qs = qs.filter(category=filters["category"])
+
+        # "pk" keeps the order stable between pages when created_at is equal.
+        ordering = filters.get("ordering")
+        if ordering:
+            return qs.order_by(ordering, "pk")
+        if self.request.user.role == User.Role.REQUESTER:
+            return qs.order_by("-created_at", "pk")
+        # Queue default: most severe first, then oldest (same as the API queue)
+        return qs.annotate(priority_rank=PRIORITY_RANK).order_by(
+            "-priority_rank", "created_at", "pk"
+        )
+
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         tickets = list(context["tickets"])
         for ticket in tickets:
             ticket.sla = get_sla_badge(ticket, ticket.current_status)
         context["tickets"] = tickets
-        context["status_choices"] = TicketHistory.Status.choices
+        context["filter_form"] = self.filter_form
+        context["has_filters"] = bool(
+            {"q", "status", "priority", "category"} & self.filter_form.filters().keys()
+        )
 
         return context
 

@@ -48,9 +48,11 @@
             <span><span class="badge badge-{{ status|lower }}">{{ status }}</span></span>
             <span><span class="badge badge-{{ ticket.sla.tone }}">{{ ticket.sla.text }}</span></span>
             <span>
-                {% if status == 'NEW' %}
-                    {# TODO: hx-post to the claim action once its web endpoint exists #}
-                    <button type="button" class="btn btn-secondary">Claim</button>
+                {% if status == 'NEW' and not ticket.assignee and user.is_it_support %}
+                    <form method="post" action="{% url 'tickets:action' ticket.pk 'claim' %}">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-secondary">Claim</button>
+                    </form>
                 {% else %}
                     <a class="btn btn-secondary" href="{% url 'tickets:detail' ticket.pk %}">Open</a>
                 {% endif %}

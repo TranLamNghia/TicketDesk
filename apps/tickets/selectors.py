@@ -3,6 +3,7 @@ from datetime import timedelta
 from django.db.models import (
     Case,
     Count,
+    F,
     IntegerField,
     OuterRef,
     Q,
@@ -10,6 +11,7 @@ from django.db.models import (
     Value,
     When,
 )
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 from apps.tickets.models import Ticket, TicketHistory
 
@@ -23,6 +25,17 @@ def get_lastest_status_ticket():
     )
 
     return lastest_status_ticket
+
+
+# Get time of the lastest status change
+def get_lastest_status_time_ticket():
+    lastest_status_time = (
+        TicketHistory.objects.filter(ticket=OuterRef("pk"))
+        .order_by("-update_status_at")
+        .values("update_status_at")[:1]
+    )
+
+    return lastest_status_time
 
 
 # Count ticket by status
@@ -190,8 +203,32 @@ def tickets_with_current_status():
     return Ticket.objects.annotate(current_status=Subquery(get_lastest_status_ticket()))
 
 
+def annotate_ticket_status(queryset):
+    return queryset.annotate(
+        current_status=Coalesce(
+            Subquery(get_lastest_status_ticket()), Value(TicketHistory.Status.NEW)
+        ),
+        last_update=Coalesce(
+            Subquery(get_lastest_status_time_ticket()), F("created_at")
+        ),
+    )
+
+
+def get_sla_badge(ticket: Ticket, current_status: str, now=None) -> dict:
+    due_at = get_sla_due_at(ticket)
+    if current_status not in SLA_TRACKED_STATUSES:
+        return {"due_at": due_at, "text": "—", "tone": "gray"}
+
+    now = now or timezone.now()
+    if is_ticket_overdue(ticket, current_status, now):
+        return {"due_at": due_at, "text": "Overdue", "tone": "red"}
+
+    hours_left = int((due_at - now).total_seconds() // 3600)
+    tone = "amber" if hours_left < 4 else "green"
+    return {"due_at": due_at, "text": f"{hours_left}h left", "tone": tone}
+
+
 def filter_by_current_status(queryset, statuses):
-    """Keep tickets whose latest status (not any past status) is in `statuses`."""
     if "latest_status" not in queryset.query.annotations:
         queryset = queryset.annotate(
             latest_status=Subquery(get_lastest_status_ticket())

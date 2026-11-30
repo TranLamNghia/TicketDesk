@@ -36,6 +36,18 @@ from .selectors import (
     get_overview_kpis,
     get_sla_badge,
 )
+from apps.tickets.services import (
+    assign_ticket,
+    cancel_ticket,
+    change_ticket_priority,
+    claim_ticket,
+    close_ticket,
+    reassign_ticket,
+    reject_ticket,
+    reopen_ticket,
+    resume_ticket,
+    solve_ticket,
+)
 
 
 class TicketQuerysetMixin:
@@ -203,6 +215,107 @@ class TicketUpdateView(LoginRequiredMixin, TicketQuerysetMixin, UpdateView):
 
     def get_success_url(self):
         return reverse("tickets:detail", kwargs={"pk": self.object.pk})
+
+
+def _selected_support(data):
+    return User.objects.get(pk=data.get("assignee"))
+
+
+class TicketActionView(LoginRequiredMixin, View):
+    SUPPORT = (User.Role.IT_SUPPORT,)
+    MANAGER = (User.Role.IT_MANAGER,)
+    STAFF = (User.Role.IT_SUPPORT, User.Role.IT_MANAGER)
+    REQUESTER = (User.Role.REQUESTER,)
+
+    ACTIONS = {
+        "claim": (
+            SUPPORT,
+            lambda ticket, user, data: claim_ticket(ticket.pk, user),
+            "Ticket claimed. It is now PROCESSING.",
+        ),
+        "solve": (
+            SUPPORT,
+            lambda ticket, user, data: solve_ticket(ticket.pk, user),
+            "Ticket marked as SOLVED. Waiting for the requester to confirm.",
+        ),
+        "resume": (
+            SUPPORT,
+            lambda ticket, user, data: resume_ticket(ticket.pk, user),
+            "Ticket resumed. It is now PROCESSING.",
+        ),
+        "reject": (
+            STAFF,
+            lambda ticket, user, data: reject_ticket(
+                ticket.pk, user, reason=data.get("reason", "")
+            ),
+            "Ticket rejected.",
+        ),
+        "reassign": (
+            STAFF,
+            lambda ticket, user, data: reassign_ticket(
+                ticket.pk, user, _selected_support(data), data.get("reason", "")
+            ),
+            "Ticket reassigned.",
+        ),
+        "assign": (
+            MANAGER,
+            lambda ticket, user, data: assign_ticket(
+                ticket.pk, _selected_support(data), user
+            ),
+            "Ticket assigned.",
+        ),
+        "priority": (
+            STAFF,
+            lambda ticket, user, data: change_ticket_priority(
+                ticket.pk, user, data.get("priority", "")
+            ),
+            "Priority updated.",
+        ),
+        "close": (
+            REQUESTER,
+            lambda ticket, user, data: close_ticket(ticket.pk, user),
+            "Ticket closed. Thank you for confirming!",
+        ),
+        "reopen": (
+            REQUESTER,
+            lambda ticket, user, data: reopen_ticket(
+                ticket.pk, user, reason=data.get("reason", "")
+            ),
+            "Ticket reopened. IT Support will pick it up again.",
+        ),
+        "cancel": (
+            REQUESTER,
+            lambda ticket, user, data: cancel_ticket(ticket.pk, user),
+            "Ticket cancelled.",
+        ),
+    }
+
+    def post(self, request, pk, action_name):
+        ticket = get_object_or_404(Ticket, pk=pk)
+        action = self.ACTIONS.get(action_name)
+
+        if action is None:
+            messages.error(request, "Invalid action.")
+            return redirect("tickets:detail", pk=pk)
+
+        roles, handler, success_message = action
+        user = request.user
+
+        if not user.is_superuser and user.role not in roles:
+            messages.error(request, "You are not allowed to perform this action.")
+            return redirect("tickets:detail", pk=pk)
+
+        try:
+            handler(ticket, user, request.POST)
+            messages.success(request, success_message)
+        except User.DoesNotExist:
+            messages.error(request, "Please choose an IT Support.")
+        except ValidationError as ex:
+            messages.error(request, " ".join(ex.messages))
+        except PermissionDenied as ex:
+            messages.error(request, str(ex) or "You are not allowed to do this.")
+
+        return redirect("tickets:detail", pk=pk)
 
 
 class TicketStatsView(LoginRequiredMixin, TemplateView):

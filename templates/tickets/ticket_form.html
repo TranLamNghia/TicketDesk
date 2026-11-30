@@ -1,18 +1,29 @@
 {% extends "base.html" %}
+{% load static %}
 
-{% block title %}New ticket - TicketDesk{% endblock %}
+{% block title %}{% if ticket %}Edit ticket{% else %}New ticket{% endif %} - TicketDesk{% endblock %}
 
 {% block container_class %}narrow{% endblock %}
 
 {% block content %}
-{# ---------- 02 · New ticket (Requester) ---------- #}
+{# ---------- 02 · New ticket / Edit ticket (Requester) ---------- #}
+{% if ticket %}
+    <a class="back-link" style="width: 700px; max-width: 100%;" href="{% url 'tickets:detail' ticket.pk %}">← Back to ticket</a>
+{% endif %}
+
 <form class="card stack" style="width: 700px; max-width: 100%; padding: 28px; gap: 16px;"
       method="post" enctype="multipart/form-data" novalidate>
     {% csrf_token %}
 
     <div class="page-header">
-        <h1 class="page-title">New ticket</h1>
-        {% include "tickets/partials/help_tip.html" with note="Fill in a short title, the category and a suggested priority. IT may adjust the priority later. You can still edit the ticket while it is NEW." %}
+        {% if ticket %}
+            <h1 class="page-title">Edit ticket</h1>
+            <span class="badge badge-new">NEW</span>
+            {% include "tickets/partials/help_tip.html" with note="You can edit title, description, category, priority and screenshots while the ticket is NEW. Once IT Support claims it, the ticket is locked." %}
+        {% else %}
+            <h1 class="page-title">New ticket</h1>
+            {% include "tickets/partials/help_tip.html" with note="Fill in a short title, the category and a suggested priority. IT may adjust the priority later. You can still edit the ticket while it is NEW." %}
+        {% endif %}
     </div>
 
     {% if form.non_field_errors %}
@@ -63,32 +74,56 @@
         {% for error in form.description.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
     </label>
 
+    {% if ticket %}
+        {% with attachments=ticket.attachments.all %}
+        {% if attachments %}
+        <div class="field">
+            <span class="field-label">Current screenshots <span class="cell-muted">(tick to remove)</span></span>
+            <div class="preview-list">
+                {% for attachment in attachments %}
+                <div class="preview-item">
+                    <a href="{{ attachment.url.url }}" data-lightbox="{{ attachment.filename }}" target="_blank" rel="noopener">
+                        <img src="{{ attachment.url.url }}" alt="{{ attachment.filename }}" loading="lazy">
+                    </a>
+                    <label class="preview-check">
+                        <input type="checkbox" name="{{ form.remove_attachments.html_name }}" value="{{ attachment.pk }}"
+                               {% if attachment.pk|stringformat:"s" in form.remove_attachments.value %}checked{% endif %}>
+                        <span class="preview-name" title="{{ attachment.filename }}">Remove · {{ attachment.filename }}</span>
+                    </label>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+        {% endwith %}
+    {% endif %}
+
     <div class="field">
-        <span class="field-label">Screenshots (optional)</span>
-        {# TODO: TicketCreateView does not save attachments yet #}
+        <span class="field-label">{% if ticket %}Add screenshots{% else %}Screenshots{% endif %} (optional)</span>
         <label class="dropzone">
-            <input type="file" name="attachments" accept=".png,.jpg,.jpeg,image/png,image/jpeg" multiple>
+            <input type="file" name="{{ form.attachments.html_name }}" accept=".png,.jpg,.jpeg,image/png,image/jpeg" multiple
+                   data-preview="attachment-preview" data-preview-error="attachment-error">
             <span class="dropzone-title">⬆&nbsp; Drop images here or click to browse</span>
-            <span class="dropzone-hint" id="dropzone-hint">.png / .jpg only, max 5MB per file</span>
+            <span class="dropzone-hint">.png / .jpg only, max 5MB per file</span>
         </label>
+        <span class="field-error" id="attachment-error" hidden></span>
+        {% for error in form.attachments.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+        <div class="preview-list" id="attachment-preview" hidden></div>
     </div>
 
     <div style="display: flex; justify-content: flex-end; gap: 12px;">
-        <a href="{% url 'tickets:list' %}" class="btn btn-secondary">Cancel</a>
-        <button type="submit" class="btn btn-primary">Submit ticket</button>
+        <a href="{% if ticket %}{% url 'tickets:detail' ticket.pk %}{% else %}{% url 'tickets:list' %}{% endif %}" class="btn btn-secondary">Cancel</a>
+        <button type="submit" class="btn btn-primary">{% if ticket %}Save changes{% else %}Submit ticket{% endif %}</button>
     </div>
 </form>
 {% endblock %}
 
 {% block scripts %}
+<script src="{% static 'js/image-preview.js' %}"></script>
 <script>
-    // Live title counter and selected file names (UI only)
+    // Live title counter
     document.getElementById("{{ form.title.id_for_label }}").addEventListener("input", (e) => {
         document.getElementById("title-count").textContent = e.target.value.length;
-    });
-    document.querySelector(".dropzone input").addEventListener("change", (e) => {
-        const names = [...e.target.files].map((f) => f.name).join(", ");
-        document.getElementById("dropzone-hint").textContent = names || ".png / .jpg only, max 5MB per file";
     });
 </script>
 {% endblock %}

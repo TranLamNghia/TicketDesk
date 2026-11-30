@@ -35,6 +35,7 @@ from .selectors import (
     count_ticket_by_status,
     get_overview_kpis,
     get_sla_badge,
+    is_solved_window_expired,
 )
 from apps.tickets.services import (
     assign_ticket,
@@ -48,6 +49,7 @@ from apps.tickets.services import (
     resume_ticket,
     solve_ticket,
 )
+from apps.users.selectors import get_it_supports
 
 
 class TicketQuerysetMixin:
@@ -144,7 +146,24 @@ class TicketDetailView(LoginRequiredMixin, TicketQuerysetMixin, DetailView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["sla"] = get_sla_badge(self.object, self.object.current_status)
+        ticket, user = self.object, self.request.user
+        status = ticket.current_status
+
+        context["sla"] = get_sla_badge(ticket, status)
+        # Flags used by the nested ifs of the Actions card
+        context["is_owner"] = ticket.created_by_id == user.pk
+        context["is_assignee"] = ticket.assignee_id == user.pk
+        context["is_manager"] = user.is_superuser or user.is_it_manager
+        context["can_reopen"] = (
+            status == TicketHistory.Status.SOLVED
+            and not is_solved_window_expired(ticket)
+        )
+        if not user.is_requester:
+            context["priority_choices"] = Ticket.Priority.choices
+            context["supports"] = get_it_supports(is_active=True).exclude(
+                pk=ticket.assignee_id
+            )
+            context["reassign_blocks_busy"] = status != TicketHistory.Status.REOPEN
 
         return context
 

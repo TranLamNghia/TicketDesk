@@ -92,18 +92,13 @@
                 <div class="detail-row"><dt>Created</dt><dd>{{ ticket.created_at|date:"d/m H:i" }}</dd></div>
                 <div class="detail-row"><dt>SLA due</dt><dd>{{ sla.due_at|date:"d/m H:i" }}</dd></div>
             </dl>
+            {% if ticket.note %}
+                {# Latest reject / reopen reason #}
+                <p class="detail-note">{{ ticket.note }}</p>
+            {% endif %}
         </section>
 
-        {% if not is_requester and status != 'CLOSED' and status != 'REJECTED' and status != 'CANCELLED' %}
-        <section class="card stack">
-            <h2 class="section-label">Actions</h2>
-            {# TODO: wire each action with hx-post once the web endpoints exist #}
-            <button type="button" class="btn btn-primary btn-block">Mark as resolved</button>
-            <button type="button" class="btn btn-secondary btn-block" data-open-modal="reassign-modal">Reassign</button>
-            <button type="button" class="btn btn-secondary btn-block">Change priority</button>
-            <button type="button" class="btn btn-danger btn-block">Reject ticket</button>
-        </section>
-        {% endif %}
+        {% include "tickets/partials/ticket_actions.html" %}
 
         <section class="card stack">
             <h2 class="section-label">History</h2>
@@ -123,8 +118,16 @@
     </aside>
 </div>
 
-{% if not is_requester %}
-    {% include "tickets/partials/reassign_modal.html" %}
+{# Modals opened from the Actions card (hidden until data-open-modal) #}
+{% if is_requester %}
+    {% include "tickets/partials/modals/confirm.html" with modal_id="close-modal" action="close" title="Close ticket" message="Confirm that your problem is fixed. A closed ticket cannot be reopened." submit_label="Close ticket" %}
+    {% include "tickets/partials/modals/confirm.html" with modal_id="reopen-modal" action="reopen" title="Reopen ticket" message="The ticket goes back to its IT Support. Tell them what is still wrong." reason=True reason_placeholder="e.g. The printer jams again after a few pages" submit_label="Reopen ticket" %}
+    {% include "tickets/partials/modals/confirm.html" with modal_id="cancel-modal" action="cancel" title="Cancel ticket" message="Cancel this ticket if you no longer need help. This cannot be undone." submit_label="Cancel ticket" submit_class="btn-danger" %}
+{% else %}
+    {% include "tickets/partials/modals/confirm.html" with modal_id="reject-modal" action="reject" title="Reject ticket" message="The requester will see your reason. A rejected ticket cannot be reopened." reason=True reason_placeholder="e.g. Out of IT scope, please contact HR" submit_label="Reject ticket" submit_class="btn-danger" %}
+    {% include "tickets/partials/modals/priority.html" %}
+    {% include "tickets/partials/modals/assignee_picker.html" with mode="reassign" block_busy=reassign_blocks_busy %}
+    {% include "tickets/partials/modals/assignee_picker.html" with mode="assign" block_busy=True %}
 {% endif %}
 {% endwith %}
 {% endblock %}
@@ -156,5 +159,14 @@
     document.addEventListener("keydown", (e) => {
         if (e.key === "Escape") document.querySelectorAll(".modal-backdrop").forEach((m) => (m.hidden = true));
     });
+
+    document.querySelectorAll("[data-hide-busy]").forEach((toggle) => {
+        toggle.addEventListener("change", () => {
+            toggle.closest("form").querySelectorAll(".assignee-option.busy").forEach((el) => {
+                el.hidden = toggle.checked;
+            });
+        });
+    });
 </script>
+
 {% endblock %}

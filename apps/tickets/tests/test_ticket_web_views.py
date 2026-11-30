@@ -245,6 +245,93 @@ def action_url(ticket, name):
     return reverse("tickets:action", args=[ticket.pk, name])
 
 
+class TestWebActionButtons:
+    def page(self, client, user, ticket):
+        client.force_login(user)
+        response = client.get(reverse("tickets:detail", args=[ticket.pk]))
+        assert response.status_code == 200
+        return response.content.decode()
+
+    def test_support_on_unclaimed_ticket_only_sees_claim(self, client):
+        support = UserFactory(role=User.Role.IT_SUPPORT)
+        ticket = ticket_with_status(TicketHistory.Status.NEW)
+
+        html = self.page(client, support, ticket)
+
+        assert action_url(ticket, "claim") in html
+        assert action_url(ticket, "solve") not in html
+        assert 'data-open-modal="reassign-modal"' not in html
+        assert 'data-open-modal="reject-modal"' not in html
+
+    def test_support_not_assigned_sees_no_actions(self, client):
+        support = UserFactory(role=User.Role.IT_SUPPORT)
+        other = UserFactory(role=User.Role.IT_SUPPORT)
+        ticket = ticket_with_status(TicketHistory.Status.PROCESSING, assignee=other)
+
+        html = self.page(client, support, ticket)
+
+        assert action_url(ticket, "solve") not in html
+        assert 'data-open-modal="reassign-modal"' not in html
+        assert 'data-open-modal="reject-modal"' not in html
+        assert "Only they or an IT Manager" in html
+
+    def test_assignee_on_processing_ticket(self, client):
+        support = UserFactory(role=User.Role.IT_SUPPORT)
+        ticket = ticket_with_status(TicketHistory.Status.PROCESSING, assignee=support)
+
+        html = self.page(client, support, ticket)
+
+        assert action_url(ticket, "solve") in html
+        assert 'data-open-modal="reassign-modal"' in html
+        assert 'data-open-modal="reject-modal"' in html
+
+    def test_assignee_on_reopen_ticket_sees_resume(self, client):
+        support = UserFactory(role=User.Role.IT_SUPPORT)
+        ticket = ticket_with_status(TicketHistory.Status.REOPEN, assignee=support)
+
+        html = self.page(client, support, ticket)
+
+        assert action_url(ticket, "resume") in html
+        assert action_url(ticket, "solve") not in html
+
+    def test_manager_on_processing_ticket_of_someone_else(self, client):
+        manager = UserFactory(role=User.Role.IT_MANAGER)
+        support = UserFactory(role=User.Role.IT_SUPPORT)
+        ticket = ticket_with_status(TicketHistory.Status.PROCESSING, assignee=support)
+
+        html = self.page(client, manager, ticket)
+
+        assert 'data-open-modal="reassign-modal"' in html
+        assert 'data-open-modal="reject-modal"' in html
+        assert 'data-open-modal="priority-modal"' in html
+        assert action_url(ticket, "solve") not in html
+
+    def test_requester_on_solved_ticket_sees_close_and_reopen(self, client, requester):
+        ticket = ticket_with_status(TicketHistory.Status.SOLVED, owner=requester)
+
+        html = self.page(client, requester, ticket)
+
+        assert 'data-open-modal="close-modal"' in html
+        assert 'data-open-modal="reopen-modal"' in html
+        assert 'data-open-modal="cancel-modal"' not in html
+
+    def test_requester_on_new_ticket_sees_cancel(self, client, requester):
+        ticket = ticket_with_status(TicketHistory.Status.NEW, owner=requester)
+
+        html = self.page(client, requester, ticket)
+
+        assert 'data-open-modal="cancel-modal"' in html
+        assert 'data-open-modal="close-modal"' not in html
+
+    def test_finished_ticket_has_no_actions_card(self, client, requester):
+        ticket = ticket_with_status(TicketHistory.Status.CLOSED, owner=requester)
+
+        html = self.page(client, requester, ticket)
+
+        assert 'data-open-modal="' not in html
+        assert '<h2 class="section-label">Actions</h2>' not in html
+
+
 class TestWebActionPosts:
     def latest_status(self, ticket):
         return ticket.status_history.order_by("-update_status_at").first().status

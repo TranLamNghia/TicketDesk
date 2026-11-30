@@ -1129,6 +1129,39 @@ th {
     color: var(--tone-red-fg);
 }
 
+.message.warning {
+    background: var(--tone-amber-bg);
+    color: var(--tone-amber-fg);
+}
+
+/* ---------- Ticket actions ---------- */
+.action-note {
+    font-size: 13px;
+    color: var(--text-muted);
+}
+
+.detail-note {
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-subtle);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
+.modal.modal-sm {
+    width: 480px;
+}
+
+.modal-text {
+    font-size: 14px;
+    color: var(--text-muted);
+}
+
+.assignee-option.disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
 /* ---------- Responsive ---------- */
 @media (max-width: 960px) {
     .navbar {

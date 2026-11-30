@@ -1,6 +1,7 @@
 from pathlib import Path
 import environ
 from datetime import timedelta
+from celery.schedules import crontab
 
 # Root: /TTTN/ticketdesk/ (parent 3 level)
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
@@ -147,3 +148,29 @@ COMPANY_EMAIL_DOMAIN = env("COMPANY_EMAIL_DOMAIN", default="rainscales.com")
 # Ticket creation rate limit per Requester (US06 KB4, NonFunctional_and_MoSCoW.md)
 TICKET_CREATE_LIMIT_PER_HOUR = 5
 TICKET_CREATE_LIMIT_PER_DAY = 20
+
+# Celery Configuration
+CELERY_BROKER_URL = env("CELERY_BROKER_URL", default="redis://localhost:6379/0")
+CELERY_RESULT_BACKEND = env("CELERY_RESULT_BACKEND", default="redis://localhost:6379/0")
+CELERY_TIMEZONE = TIME_ZONE
+CELERY_TASK_TRACK_STARTED = True
+CELERY_TASK_TIME_LIMIT = 30 * 60  # 30 minutes
+CELERY_ACCEPT_CONTENT = ["json"]
+CELERY_TASK_SERIALIZER = "json"
+CELERY_RESULT_SERIALIZER = "json"
+CELERY_BEAT_SCHEDULE = {
+    "auto-close-solved-tickets-every-15-mins": {
+        "task": "apps.tickets.tasks.auto_close_solved_tickets_task",
+        "schedule": crontab(minute="*/15"),
+    },
+}
+
+# Cache Configuration with Redis
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.redis.RedisCache",
+        "LOCATION": env("REDIS_CACHE_URL", default="redis://localhost:6379/1"),
+        "KEY_PREFIX": "ticketdesk",
+        "TIMEOUT": 300,  # 5 phút
+    }
+}

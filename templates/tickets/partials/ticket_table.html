@@ -1,0 +1,40 @@
+{% if tickets %}
+<div class="table-responsive">
+    <table>
+        <thead>
+            <tr>
+                <th>Priority</th>
+                <th>Title</th>
+                <th>Status</th>
+                <th>Category</th>
+                <th>Created by</th>
+                <th>Assignee</th>
+                <th>Time</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for ticket in tickets %}
+            <tr>
+                <td>{{ ticket.priority }}</td>
+                <td>{{ ticket.title }}</td>
+                <td>{{ ticket.status_history.first.status|default:"NEW" }}</td>
+                <td>{{ ticket.category.name|default:"-" }}</td>
+                <td>{{ ticket.created_by.username }}</td>
+                <td>{{ ticket.assignee.username|default:"Unassigned" }}</td>
+                <td>{{ ticket.created_at|date:"d/m/Y H:i" }}</td>
+                <td><a href="{% url 'tickets:detail' ticket.pk %}">Detail &rarr;</a></td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+    <div style="text-align: center; padding: 2rem; color: #6b7280;">
+        {% if request.GET.q %}
+            No tickets found matching keyword "<strong>{{ request.GET.q }}</strong>".
+        {% else %}
+            No tickets found.
+        {% endif %}
+    </div>
+{% endif %}

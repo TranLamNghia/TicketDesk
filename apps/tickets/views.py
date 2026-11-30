@@ -42,6 +42,11 @@ class TicketListView(LoginRequiredMixin, TicketQuerysetMixin, ListView):
     context_object_name = "tickets"
     template_name = "tickets/ticket_list.html"
 
+    def get_template_names(self):
+        if self.request.headers.get("HX-Request") == "true":
+            return ["tickets/partials/ticket_table.html"]
+        return [self.template_name]
+
 
 class TicketDetailView(LoginRequiredMixin, TicketQuerysetMixin, DetailView):
     model = Ticket

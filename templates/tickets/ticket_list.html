@@ -10,12 +10,16 @@
 
 <!-- PostgreSQL Full-Text Search Form -->
 <form method="get" action="{% url 'tickets:list' %}" style="display: flex; gap: 0.5rem; margin-bottom: 1.5rem;">
-    <input 
-        type="text" 
-        name="q" 
-        value="{{ request.GET.q|default:'' }}" 
-        placeholder="Search tickets by keywords (e.g. VPN, printer, password, Docker, monitor)..." 
-        style="flex: 1; padding: 0.6rem 1rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.95rem;"
+    <input
+        type="text"
+        name="q"
+        value="{{ request.GET.q|default:'' }}"
+        placeholder="Search tickets by keywords (e.g. VPN, printer, password, Docker, monitor)..."
+        class="form-control"
+        hx-get="{% url 'tickets:list' %}"
+        hx-trigger="keyup changed delay: 500ms, search"
+        hx-target="#ticket-table-container"
+        hx-push-url="true"
     >
     <button type="submit" class="btn">Search</button>
     {% if request.GET.q %}
@@ -23,56 +27,8 @@
     {% endif %}
 </form>
 
-<div class="card">
-    {% if tickets %}
-    <table>
-        <thead>
-            <tr>
-                <th>Priority</th>
-                <th>Title</th>
-                <th>Status</th>
-                <th>Category</th>
-                <th>Created by</th>
-                <th>Assignee</th>
-                <th>Time</th>
-                <th>Action</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for ticket in tickets %}
-            <tr>
-                <td>
-                    <span class="badge badge-{{ ticket.priority|lower }}">
-                        {{ ticket.get_priority_display }}
-                    </span>
-                </td>
-                <td>
-                    <a href="{% url 'tickets:detail' ticket.id %}" style="font-weight: 600; color: #0f172a; text-decoration: none;">
-                        {{ ticket.title }}
-                    </a>
-                </td>
-                <td>
-                    <span class="badge" style="background: #e2e8f0; color: #334155;">
-                        {{ ticket.status_history.first.get_status_display|default:"New" }}
-                    </span>
-                </td>
-                <td>{{ ticket.category.name }}</td>
-                <td>{{ ticket.created_by.username }}</td>
-                <td>
-                    {% if ticket.assignee %}
-                        <span style="font-weight: 500; color: #0f172a;">{{ ticket.assignee.username }}</span>
-                    {% else %}
-                        <span style="color: #94a3b8; font-style: italic;">Unassigned</span>
-                    {% endif %}
-                </td>
-                <td>{{ ticket.created_at|date:"d/m/Y H:i" }}</td>
-                <td>
-                    <a href="{% url 'tickets:detail' ticket.id %}" style="color: #2563eb; text-decoration: none;">Detail &rarr;</a>
-                </td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
+<div class="card" id="ticket-table-container">
+    {% include "tickets/partials/ticket_table.html" %}
 
     {% if is_paginated %}
     <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid #e2e8f0;">
@@ -88,16 +44,6 @@
             {% endif %}
         </div>
     </div>
-    {% endif %}
-
-    {% else %}
-    <p style="text-align: center; color: #64748b; padding: 2rem 0;">
-        {% if request.GET.q %}
-            No tickets found matching keyword "<strong>{{ request.GET.q }}</strong>".
-        {% else %}
-            No ticket created.
-        {% endif %}
-    </p>
     {% endif %}
 </div>
 {% endblock %}

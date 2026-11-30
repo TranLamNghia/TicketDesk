@@ -1,27 +1,133 @@
 {% extends "base.html" %}
+{% load static %}
 
-{% block title %}{{ ticket.title }} Ticket Detail - TicketDesk{% endblock %}
+{% block title %}{{ ticket.title }} - TicketDesk{% endblock %}
 
 {% block content %}
-<div class="card">
-    <div style="display: flex; justify-content: space-between; align-items: flex-start;">
-        <div>
-            <span class="badge badge-{{ ticket.priority|lower }}">{{ ticket.get_priority_display }}</span>
-            <span style="color: #64748b; font-size: 0.9rem; margin-left: 0.5rem;">Category: <strong>{{ ticket.category.name }}</strong></span>
-            <h1 style="margin: 0.5rem 0 1rem 0;">{{ ticket.title }}</h1>
-        </div>
-        <a href="{% url 'tickets:list' %}" class="btn" style="background: #e2e8f0; color: #334155;">&larr; Back </a>
-    </div>
+{# ---------- 04 · Ticket detail ---------- #}
+{% with status=ticket.current_status is_requester=user.is_requester %}
+<a class="back-link" href="{% url 'tickets:list' %}">← Back to {% if is_requester %}my tickets{% else %}queue{% endif %}</a>
 
-    <div style="background: #f8fafc; padding: 1rem; border-radius: 6px; margin-bottom: 1.5rem; line-height: 1.6;">
-        <h4 style="margin-top: 0; color: #475569;">Content:</h4>
-        <p style="white-space: pre-line; margin-bottom: 0;">{{ ticket.description }}</p>
-    </div>
-
-    <div style="display: flex; gap: 2rem; font-size: 0.9rem; color: #64748b; border-top: 1px solid #e2e8f0; padding-top: 1rem;">
-        <div>Created by: <strong>{{ ticket.created_by.username }}</strong></div>
-        <div>Assignee: <strong>{{ ticket.assignee.username|default:"Unassigned" }}</strong></div>
-        <div>Time: <strong>{{ ticket.created_at|date:"d/m/Y H:i:s" }}</strong></div>
-    </div>
+<div class="title-row" style="margin-top: -6px;">
+    <h1 class="page-title">{{ ticket.title }}</h1>
+    <span class="badge badge-{{ status|lower }}">{{ status }}</span>
+    <span class="badge badge-{{ ticket.priority|lower }}">{{ ticket.priority }}</span>
+    <span class="badge badge-{{ sla.tone }}">{{ sla.text }}</span>
+    {% include "tickets/partials/help_tip.html" with note="Status, priority and SLA of this ticket. SLA counts from creation time and only applies while the ticket is NEW or PROCESSING." %}
 </div>
+
+<div class="columns">
+    <div class="main">
+        <section class="card stack">
+            <h2 class="section-label">Description</h2>
+            <p class="description-text">{{ ticket.description }}</p>
+            {% with attachments=ticket.attachments.all %}
+            {% if attachments %}
+            <div class="attachments">
+                {% for attachment in attachments %}
+                    <a href="{{ attachment.url.url }}" target="_blank" rel="noopener">
+                        <img class="attachment-tile" src="{{ attachment.url.url }}" alt="{{ attachment.filename }}">
+                    </a>
+                {% endfor %}
+            </div>
+            {% endif %}
+            {% endwith %}
+        </section>
+
+        <section class="stack" id="comments">
+            {% with comments=ticket.comments.all %}
+            <h2 class="comments-header">
+                Comments
+                <span class="badge badge-blue">{{ comments|length }}</span>
+            </h2>
+
+            {% for comment in comments %}
+                {% include "tickets/partials/comment.html" %}
+            {% empty %}
+                <p class="cell-muted">No comments yet.</p>
+            {% endfor %}
+            {% endwith %}
+
+            {% if status != 'CLOSED' and status != 'REJECTED' and status != 'CANCELLED' %}
+            {# TODO: hx-post to a comment endpoint that returns partials/comment.html, then hx-swap="beforebegin" #}
+            <form class="card composer" onsubmit="return false;">
+                <textarea name="content" rows="1" placeholder="Write a comment…"></textarea>
+                <div class="composer-actions">
+                    <label class="attach-link">
+                        📎 Attach image (.png/.jpg, ≤5MB)
+                        <input type="file" name="images" accept=".png,.jpg,.jpeg,image/png,image/jpeg" multiple>
+                    </label>
+                    <div class="spacer"></div>
+                    <button type="submit" class="btn btn-primary">Send</button>
+                </div>
+            </form>
+            {% else %}
+            <p class="cell-muted">Comments are locked because this ticket is {{ status }}.</p>
+            {% endif %}
+        </section>
+    </div>
+
+    <aside class="sidebar">
+        <section class="card stack">
+            <h2 class="section-label">Details</h2>
+            <dl class="stack">
+                <div class="detail-row"><dt>Requester</dt><dd>{{ ticket.created_by.username }}</dd></div>
+                <div class="detail-row"><dt>Assignee</dt><dd>{{ ticket.assignee.username|default:"—" }}</dd></div>
+                <div class="detail-row"><dt>Category</dt><dd>{{ ticket.category.name|default:"—" }}</dd></div>
+                <div class="detail-row"><dt>Created</dt><dd>{{ ticket.created_at|date:"d/m H:i" }}</dd></div>
+                <div class="detail-row"><dt>SLA due</dt><dd>{{ sla.due_at|date:"d/m H:i" }}</dd></div>
+            </dl>
+        </section>
+
+        {% if not is_requester and status != 'CLOSED' and status != 'REJECTED' and status != 'CANCELLED' %}
+        <section class="card stack">
+            <h2 class="section-label">Actions</h2>
+            {# TODO: wire each action with hx-post once the web endpoints exist #}
+            <button type="button" class="btn btn-primary btn-block">Mark as resolved</button>
+            <button type="button" class="btn btn-secondary btn-block" data-open-modal="reassign-modal">Reassign</button>
+            <button type="button" class="btn btn-secondary btn-block">Change priority</button>
+            <button type="button" class="btn btn-danger btn-block">Reject ticket</button>
+        </section>
+        {% endif %}
+
+        <section class="card stack">
+            <h2 class="section-label">History</h2>
+            {% for entry in ticket.status_history.all|dictsort:"update_status_at" %}
+                <div class="history-entry">
+                    <span class="badge badge-{{ entry.status|lower }}">{{ entry.status }}</span>
+                    {{ entry.update_status_at|date:"d/m H:i" }}
+                </div>
+            {% endfor %}
+            {% for move in ticket.assignment_history.all %}
+                <div class="history-entry">
+                    <span class="badge badge-purple">REASSIGNED</span>
+                    <span>{{ move.sent_by.username }} → {{ move.received_by.username }}{% if move.reason %}: “{{ move.reason }}”{% endif %} · {{ move.assigned_at|date:"d/m H:i" }}</span>
+                </div>
+            {% endfor %}
+        </section>
+    </aside>
+</div>
+
+{% if not is_requester %}
+    {% include "tickets/partials/reassign_modal.html" %}
+{% endif %}
+{% endwith %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // Open / close modals (UI only, no fetch)
+    document.addEventListener("click", (e) => {
+        const opener = e.target.closest("[data-open-modal]");
+        if (opener) document.getElementById(opener.dataset.openModal).hidden = false;
+
+        const closer = e.target.closest("[data-close-modal]");
+        if (closer || e.target.classList.contains("modal-backdrop")) {
+            (closer || e.target).closest(".modal-backdrop").hidden = true;
+        }
+    });
+    document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") document.querySelectorAll(".modal-backdrop").forEach((m) => (m.hidden = true));
+    });
+</script>
 {% endblock %}

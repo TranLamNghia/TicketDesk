@@ -1,17 +1,94 @@
 {% extends "base.html" %}
 
-{% block title %}Send From Ticket - TicketDesk{% endblock %}
+{% block title %}New ticket - TicketDesk{% endblock %}
+
+{% block container_class %}narrow{% endblock %}
 
 {% block content %}
-<div class="card" style="max-width: 650px; margin: 0 auto;">
-    <h2>Send From Ticket</h2>
-    <form method="post" novalidate>
-        {% csrf_token %}
-        {{ form.as_div }}
-        <div style="margin-top: 1.5rem;">
-            <button type="submit" class="btn">Submit</button>
-            <a href="{% url 'tickets:list' %}" style="margin-left: 1rem; color: #64748b; text-decoration: none;">Cancel</a>
-        </div>
-    </form>
-</div>
+{# ---------- 02 · New ticket (Requester) ---------- #}
+<form class="card stack" style="width: 700px; max-width: 100%; padding: 28px; gap: 16px;"
+      method="post" enctype="multipart/form-data" novalidate>
+    {% csrf_token %}
+
+    <div class="page-header">
+        <h1 class="page-title">New ticket</h1>
+        {% include "tickets/partials/help_tip.html" with note="Fill in a short title, the category and a suggested priority. IT may adjust the priority later. You can still edit the ticket while it is NEW." %}
+    </div>
+
+    {% if form.non_field_errors %}
+        <p class="field-error">{{ form.non_field_errors|join:" " }}</p>
+    {% endif %}
+
+    <label class="field">
+        <span class="field-label">Title * &nbsp;(<span id="title-count">{{ form.title.value|default:""|length }}</span>/150)</span>
+        <input class="field-input" type="text" name="{{ form.title.html_name }}" id="{{ form.title.id_for_label }}"
+               value="{{ form.title.value|default:'' }}" maxlength="150"
+               placeholder="Short summary, e.g. Computer can't connect to network">
+        {% for error in form.title.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+    </label>
+
+    <div style="display: flex; gap: 16px;">
+        <label class="field" style="flex: 1;">
+            <span class="field-label">Category *</span>
+            <select class="field-input" name="{{ form.category.html_name }}" id="{{ form.category.id_for_label }}">
+                <option value="">Select a category</option>
+                {% for category in form.category.field.queryset %}
+                    <option value="{{ category.pk }}" {% if form.category.value|stringformat:"s" == category.pk|stringformat:"s" %}selected{% endif %}>{{ category.name }}</option>
+                {% endfor %}
+            </select>
+            {% for error in form.category.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+        </label>
+
+        <fieldset class="field" style="flex: 1; border: none;">
+            <legend class="field-label" style="margin-bottom: 6px;">Suggested priority *</legend>
+            <div class="segmented">
+                {% for value, label in form.priority.field.choices %}
+                    {% if value %}
+                    <label class="seg-{{ value|lower }}">
+                        <input type="radio" name="{{ form.priority.html_name }}" value="{{ value }}"
+                               {% if form.priority.value == value %}checked{% endif %}>
+                        <span>{{ label }}</span>
+                    </label>
+                    {% endif %}
+                {% endfor %}
+            </div>
+            {% for error in form.priority.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+        </fieldset>
+    </div>
+
+    <label class="field">
+        <span class="field-label">Description *</span>
+        <textarea class="field-input" name="{{ form.description.html_name }}" id="{{ form.description.id_for_label }}"
+                  placeholder="Describe the problem, your department and desk location…">{{ form.description.value|default:'' }}</textarea>
+        {% for error in form.description.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+    </label>
+
+    <div class="field">
+        <span class="field-label">Screenshots (optional)</span>
+        {# TODO: TicketCreateView does not save attachments yet #}
+        <label class="dropzone">
+            <input type="file" name="attachments" accept=".png,.jpg,.jpeg,image/png,image/jpeg" multiple>
+            <span class="dropzone-title">⬆&nbsp; Drop images here or click to browse</span>
+            <span class="dropzone-hint" id="dropzone-hint">.png / .jpg only, max 5MB per file</span>
+        </label>
+    </div>
+
+    <div style="display: flex; justify-content: flex-end; gap: 12px;">
+        <a href="{% url 'tickets:list' %}" class="btn btn-secondary">Cancel</a>
+        <button type="submit" class="btn btn-primary">Submit ticket</button>
+    </div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // Live title counter and selected file names (UI only)
+    document.getElementById("{{ form.title.id_for_label }}").addEventListener("input", (e) => {
+        document.getElementById("title-count").textContent = e.target.value.length;
+    });
+    document.querySelector(".dropzone input").addEventListener("change", (e) => {
+        const names = [...e.target.files].map((f) => f.name).join(", ");
+        document.getElementById("dropzone-hint").textContent = names || ".png / .jpg only, max 5MB per file";
+    });
+</script>
 {% endblock %}

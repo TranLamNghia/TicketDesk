@@ -1,40 +1,91 @@
+{# Swapped by htmx (TicketListView returns only this partial for HX-Request) #}
 {% if tickets %}
-<div class="table-responsive">
-    <table>
-        <thead>
-            <tr>
-                <th>Priority</th>
-                <th>Title</th>
-                <th>Status</th>
-                <th>Category</th>
-                <th>Created by</th>
-                <th>Assignee</th>
-                <th>Time</th>
-                <th>Action</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for ticket in tickets %}
-            <tr>
-                <td>{{ ticket.priority }}</td>
-                <td>{{ ticket.title }}</td>
-                <td>{{ ticket.status_history.first.status|default:"NEW" }}</td>
-                <td>{{ ticket.category.name|default:"-" }}</td>
-                <td>{{ ticket.created_by.username }}</td>
-                <td>{{ ticket.assignee.username|default:"Unassigned" }}</td>
-                <td>{{ ticket.created_at|date:"d/m/Y H:i" }}</td>
-                <td><a href="{% url 'tickets:detail' ticket.pk %}">Detail &rarr;</a></td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
-</div>
-{% else %}
-    <div style="text-align: center; padding: 2rem; color: #6b7280;">
-        {% if request.GET.q %}
-            No tickets found matching keyword "<strong>{{ request.GET.q }}</strong>".
-        {% else %}
-            No tickets found.
+    {% if user.role == 'REQUESTER' %}
+    <div class="data-table requester">
+        <div class="row head">
+            <span>Title</span>
+            <span>Category</span>
+            <span>Priority</span>
+            <span>Status</span>
+            <span>SLA</span>
+            <span>Assignee</span>
+            <span>Updated</span>
+        </div>
+        {% for ticket in tickets %}
+        {% with status=ticket.current_status %}
+        <div class="row">
+            <a class="cell-title" href="{% url 'tickets:detail' ticket.pk %}">{{ ticket.title }}</a>
+            <span class="cell-muted">{{ ticket.category.name|default:"—" }}</span>
+            <span><span class="badge badge-{{ ticket.priority|lower }}">{{ ticket.priority }}</span></span>
+            <span><span class="badge badge-{{ status|lower }}">{{ status }}</span></span>
+            <span><span class="badge badge-{{ ticket.sla.tone }}">{{ ticket.sla.text }}</span></span>
+            <span class="cell-muted">{{ ticket.assignee.username|default:"—" }}</span>
+            <span class="cell-muted">{{ ticket.last_update|date:"d/m H:i" }}</span>
+        </div>
+        {% endwith %}
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="data-table queue">
+        <div class="row head">
+            <span>Priority</span>
+            <span>Title</span>
+            <span>Category</span>
+            <span>Requester</span>
+            <span>Created</span>
+            <span>Status</span>
+            <span>SLA</span>
+            <span>Action</span>
+        </div>
+        {% for ticket in tickets %}
+        {% with status=ticket.current_status %}
+        <div class="row">
+            <span><span class="badge badge-{{ ticket.priority|lower }}">{{ ticket.priority }}</span></span>
+            <a class="cell-title" href="{% url 'tickets:detail' ticket.pk %}">{{ ticket.title }}</a>
+            <span class="cell-muted">{{ ticket.category.name|default:"—" }}</span>
+            <span class="cell-muted">{{ ticket.created_by.username }}</span>
+            <span class="cell-muted">{{ ticket.created_at|date:"d/m H:i" }}</span>
+            <span><span class="badge badge-{{ status|lower }}">{{ status }}</span></span>
+            <span><span class="badge badge-{{ ticket.sla.tone }}">{{ ticket.sla.text }}</span></span>
+            <span>
+                {% if status == 'NEW' %}
+                    {# TODO: hx-post to the claim action once its web endpoint exists #}
+                    <button type="button" class="btn btn-secondary">Claim</button>
+                {% else %}
+                    <a class="btn btn-secondary" href="{% url 'tickets:detail' ticket.pk %}">Open</a>
+                {% endif %}
+            </span>
+        </div>
+        {% endwith %}
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if is_paginated %}
+    <nav class="pagination" aria-label="Pagination">
+        {% if page_obj.has_previous %}
+            <a class="btn btn-secondary" href="{% querystring page=page_obj.previous_page_number %}"
+               hx-get="{% querystring page=page_obj.previous_page_number %}" hx-target="#ticket-table" hx-push-url="true">‹</a>
+            <a class="btn btn-secondary" href="{% querystring page=page_obj.previous_page_number %}"
+               hx-get="{% querystring page=page_obj.previous_page_number %}" hx-target="#ticket-table" hx-push-url="true">{{ page_obj.previous_page_number }}</a>
         {% endif %}
+        <span class="btn btn-primary" aria-current="page">{{ page_obj.number }}</span>
+        {% if page_obj.has_next %}
+            <a class="btn btn-secondary" href="{% querystring page=page_obj.next_page_number %}"
+               hx-get="{% querystring page=page_obj.next_page_number %}" hx-target="#ticket-table" hx-push-url="true">{{ page_obj.next_page_number }}</a>
+            <a class="btn btn-secondary" href="{% querystring page=page_obj.next_page_number %}"
+               hx-get="{% querystring page=page_obj.next_page_number %}" hx-target="#ticket-table" hx-push-url="true">›</a>
+        {% endif %}
+    </nav>
+    {% endif %}
+{% else %}
+    <div class="data-table">
+        <div class="empty-state">
+            {% if request.GET.q %}
+                No tickets found matching "<strong>{{ request.GET.q }}</strong>".
+            {% else %}
+                No tickets found.
+            {% endif %}
+        </div>
     </div>
 {% endif %}

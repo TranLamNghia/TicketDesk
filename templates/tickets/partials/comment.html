@@ -1,0 +1,23 @@
+{% load static %}
+{# One comment; reusable as the htmx response after posting a comment #}
+<article class="comment">
+    <img src="{% static 'img/avatar-comment.svg' %}" width="32" height="32" alt="">
+    <div class="comment-body">
+        <p class="comment-author">
+            {{ comment.author.username }} · {{ comment.author.get_role_display }} · {{ comment.comment_at|date:"d/m H:i" }}
+        </p>
+        <p class="description-text">{{ comment.content }}</p>
+        {% with images=comment.attachments.all %}
+        {% if images %}
+        <div class="comment-images">
+            {% for image in images %}
+                <a class="image-thumb" href="{{ image.url.url }}" target="_blank" rel="noopener">
+                    <img src="{% static 'img/icon-image.svg' %}" width="24" height="24" alt="">
+                    <span>{{ image.filename }}</span>
+                </a>
+            {% endfor %}
+        </div>
+        {% endif %}
+        {% endwith %}
+    </div>
+</article>

@@ -1,8 +1,10 @@
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.http import HttpResponse
 from django.db import transaction
 from django.db.models import Q
-from django.shortcuts import redirect
+from django.shortcuts import redirect, get_object_or_404, render
 from django.urls import reverse, reverse_lazy
 from django.views.generic import (
     CreateView,
@@ -10,6 +12,7 @@ from django.views.generic import (
     ListView,
     TemplateView,
     UpdateView,
+    View,
 )
 from rest_framework.exceptions import Throttled
 
@@ -23,6 +26,7 @@ from .services import (
     add_ticket_attachments,
     remove_ticket_attachments,
     validate_ticket_update,
+    create_comment,
 )
 from .selectors import (
     annotate_ticket_status,
@@ -165,3 +169,21 @@ class TicketStatsView(LoginRequiredMixin, TemplateView):
         context["support_stats"] = count_solved_ticket_per_IT_Support()
 
         return context
+
+
+class CommentCreateView(LoginRequiredMixin, View):
+    def post(self, request, pk):
+        ticket = get_object_or_404(Ticket, pk=pk)
+        content = (request.POST.get("content") or "").strip()
+        attachment = request.FILES.get("attachment")
+
+        try:
+            comment = create_comment(
+                ticket=ticket,
+                author=request.user,
+                content=content,
+                attachment=attachment,
+            )
+        except (PermissionDenied, ValidationError) as ex:
+            return HttpResponse(f'<p class="text-danger">{ex}</p>', status=400)
+        return render(request, "tickets/partials/comment.html", {"comment": comment})

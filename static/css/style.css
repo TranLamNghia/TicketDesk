@@ -610,6 +610,13 @@ textarea.field-input {
 
 .description-text {
     white-space: pre-line;
+    /* Break very long words / URLs instead of overflowing the card */
+    overflow-wrap: anywhere;
+}
+
+.title-row .page-title {
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 .attachments {
@@ -855,8 +862,12 @@ textarea.field-input {
 
 .composer textarea {
     border: none;
-    resize: vertical;
+    resize: none;
+    /* Grows with its content (see ticket_detail.html), scrolls only past max-height */
+    field-sizing: content;
     min-height: 20px;
+    max-height: 240px;
+    overflow-y: auto;
     font-size: 14px;
     outline: none;
 }

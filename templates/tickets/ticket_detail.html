@@ -44,17 +44,24 @@
                 Comments
                 <span class="badge badge-blue">{{ comments|length }}</span>
             </h2>
-
-            {% for comment in comments %}
-                {% include "tickets/partials/comment.html" %}
-            {% empty %}
-                <p class="cell-muted">No comments yet.</p>
-            {% endfor %}
-            {% endwith %}
+            <div id="comments-list">
+                {% for comment in comments %}
+                    {% include "tickets/partials/comment.html" %}
+                {% empty %}
+                    <p class="cell-muted">No comments yet.</p>
+                {% endfor %}
+                {% endwith %}
+            </div>
 
             {% if status != 'CLOSED' and status != 'REJECTED' and status != 'CANCELLED' %}
             {# TODO: hx-post to a comment endpoint that returns partials/comment.html, then hx-swap="beforebegin" #}
-            <form class="card composer" onsubmit="return false;">
+            <form class="card composer"
+                  onsubmit="return false;"
+                  hx-post="{% url 'tickets:add_comment' ticket.pk %}"
+                  hx-target="#comments-list"
+                  hx-swap="beforeend"
+                  hx-encoding="multipart/form-data"
+                  hx-on::after-request="if(event.detail.successful) this.reset()">
                 <textarea name="content" rows="1" placeholder="Write a comment…"></textarea>
                 <div class="composer-actions">
                     <label class="attach-link">
@@ -125,6 +132,17 @@
 {% block scripts %}
 <script src="{% static 'js/image-preview.js' %}"></script>
 <script>
+    // Comment box grows with each new line instead of scrolling the earlier lines out of view
+    // (fallback for browsers without CSS field-sizing).
+    document.querySelectorAll(".composer textarea").forEach((box) => {
+        const grow = () => {
+            box.style.height = "auto";
+            box.style.height = `${box.scrollHeight}px`;
+        };
+        box.addEventListener("input", grow);
+        box.form?.addEventListener("reset", () => requestAnimationFrame(grow));
+    });
+
     // Open / close modals (UI only, no fetch)
     document.addEventListener("click", (e) => {
         const opener = e.target.closest("[data-open-modal]");

@@ -199,3 +199,35 @@ class TestWebListFilters:
         assert '<option value="HIGH" selected>' in html
         assert ">Network</option>" in html
         assert "Newest first" in html
+
+
+class TestWebMyAssignedTickets:
+    def test_support_sees_only_tickets_assigned_to_them(self, client):
+        support = UserFactory(role=User.Role.IT_SUPPORT)
+        other = UserFactory(role=User.Role.IT_SUPPORT)
+        client.force_login(support)
+        mine = TicketFactory(assignee=support)
+        TicketFactory(assignee=other)
+        TicketFactory()  # unassigned
+
+        response = client.get(reverse("tickets:mine"))
+
+        assert response.status_code == 200
+        assert [t.pk for t in response.context["tickets"]] == [mine.pk]
+        assert response.context["is_mine"] is True
+
+    def test_filters_apply_on_my_tickets(self, client):
+        support = UserFactory(role=User.Role.IT_SUPPORT)
+        client.force_login(support)
+        urgent = TicketFactory(assignee=support, priority=Ticket.Priority.URGENT)
+        TicketFactory(assignee=support, priority=Ticket.Priority.LOW)
+
+        response = client.get(reverse("tickets:mine"), {"priority": "URGENT"})
+
+        assert [t.pk for t in response.context["tickets"]] == [urgent.pk]
+
+    def test_requester_is_sent_to_their_own_list(self, client, requester):
+        response = client.get(reverse("tickets:mine"))
+
+        assert response.status_code == 302
+        assert response.url == reverse("tickets:list")

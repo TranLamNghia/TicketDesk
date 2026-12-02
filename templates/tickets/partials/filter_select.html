@@ -1,0 +1,9 @@
+{# One filter combobox. Params: field (bound field of TicketFilterForm), label #}
+<label class="field field-fixed">
+    <span class="field-label">{{ label }}</span>
+    <select class="field-input" name="{{ field.html_name }}">
+        {% for value, text in field.field.choices %}
+            <option value="{{ value }}" {% if field.value|default:""|stringformat:"s" == value|stringformat:"s" %}selected{% endif %}>{{ text }}</option>
+        {% endfor %}
+    </select>
+</label>

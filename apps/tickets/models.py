@@ -1,3 +1,4 @@
+import os
 import uuid
 from django.conf import settings
 from django.db import models
@@ -174,6 +175,10 @@ class AttachmentTicket(models.Model):
     def __str__(self) -> str:
         return f"Attachment of Ticket: {self.ticket.title}"
 
+    @property
+    def filename(self) -> str:
+        return os.path.basename(self.url.name)
+
 
 class Comment(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -226,3 +231,7 @@ class AttachmentComment(models.Model):
 
     def __str__(self) -> str:
         return f"Attachment of Comment: {self.comment.id}"
+
+    @property
+    def filename(self) -> str:
+        return os.path.basename(self.url.name)

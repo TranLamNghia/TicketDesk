@@ -1,103 +1,79 @@
 {% extends "base.html" %}
 
-{% block title %}Ticket List - TicketDesk{% endblock %}
+{% block title %}{% if user.role == 'REQUESTER' or is_mine %}My tickets{% else %}Queue{% endif %} - TicketDesk{% endblock %}
 
 {% block content %}
-<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
-    <h2>Ticket List</h2>
-    <a href="{% url 'tickets:create' %}" class="btn">+ Create Ticket</a>
-</div>
+{% if user.role == 'REQUESTER' %}
+    {# ---------- 01 · My tickets (Requester) ---------- #}
+    <div class="page-header">
+        <h1 class="page-title">My tickets</h1>
+        {% include "tickets/partials/help_tip.html" with note="Tickets you created. You can edit title, description, category and priority while a ticket is still NEW. A SOLVED ticket closes automatically after 48h unless you confirm or reopen it." %}
+        <div class="spacer"></div>
+        <a href="{% url 'tickets:create' %}" class="btn btn-primary">+ New ticket</a>
+    </div>
 
-<!-- PostgreSQL Full-Text Search Form -->
-<form method="get" action="{% url 'tickets:list' %}" style="display: flex; gap: 0.5rem; margin-bottom: 1.5rem;">
-    <input 
-        type="text" 
-        name="q" 
-        value="{{ request.GET.q|default:'' }}" 
-        placeholder="Search tickets by keywords (e.g. VPN, printer, password, Docker, monitor)..." 
-        style="flex: 1; padding: 0.6rem 1rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.95rem;"
-    >
-    <button type="submit" class="btn">Search</button>
-    {% if request.GET.q %}
-        <a href="{% url 'tickets:list' %}" class="btn" style="background-color: #64748b;">Clear</a>
+    {# TODO: per-status counts for the current requester are not in the view context yet #}
+    <div class="stats">
+        <span class="badge badge-new">– New</span>
+        <span class="badge badge-processing">– Processing</span>
+        <span class="badge badge-solved">– Solved</span>
+        <span class="badge badge-reopen">– Reopened</span>
+        <span class="badge badge-closed">– Closed</span>
+    </div>
+{% else %}
+    {# ---------- 03 · Ticket List / My tickets (IT Support / IT Manager) ---------- #}
+    <div class="page-header">
+        {% if is_mine %}
+            <h1 class="page-title">My tickets</h1>
+            <span class="badge badge-new">{{ page_obj.paginator.count|default:0 }} tickets</span>
+            {% include "tickets/partials/help_tip.html" with note="Tickets currently assigned to you. Each IT Support can hold only 1 PROCESSING ticket; REOPEN tickets come back to you automatically when you are free." %}
+        {% else %}
+            <h1 class="page-title">Ticket List</h1>
+            <span class="badge badge-new">{{ page_obj.paginator.count|default:0 }} tickets</span>
+            {% include "tickets/partials/help_tip.html" with note="Shared queue. Claim a NEW ticket to start working on it. Each IT Support can hold only 1 PROCESSING ticket; REOPEN tickets come back to you automatically when you are free." %}
+        {% endif %}
+        <div class="spacer"></div>
+        {# IT Support only: an IT Manager never holds tickets, so the banner would always be empty #}
+        {% if workload %}
+        <div class="workload{% if not workload.is_busy %} free{% endif %}">
+            Working on:
+            {% if workload.current_ticket %}
+                <a class="workload-ticket" href="{% url 'tickets:detail' workload.current_ticket.pk %}"
+                   title="{{ workload.current_ticket.title }}">{{ workload.current_ticket.title|truncatechars:40 }}</a>
+            {% else %}
+                <span>— free to claim</span>
+            {% endif %}
+            <a class="badge {% if workload.processing_count > 1 %}badge-red{% elif workload.is_busy %}badge-amber{% else %}badge-green{% endif %}"
+               href="{% url 'tickets:mine' %}?status=PROCESSING">{{ workload.processing_count }}/1 PROCESSING</a>
+            <a class="badge badge-purple" href="{% url 'tickets:mine' %}?status=REOPEN">{{ workload.reopen_count }} REOPEN waiting</a>
+        </div>
+        {% endif %}
+    </div>
+{% endif %}
+
+{# Filters: htmx swaps only the table partial. Options come from TicketFilterForm. #}
+<form class="filters{% if user.role != 'REQUESTER' %} wide{% endif %}"
+      method="get"
+      action="{{ request.path }}"
+      hx-get="{{ request.path }}"
+      hx-trigger="input changed delay:500ms from:input[name='q'], change from:select, submit"
+      hx-target="#ticket-table"
+      hx-push-url="true">
+    <label class="field field-grow">
+        <span class="field-label">Search</span>
+        <input class="field-input" type="search" name="q" value="{{ filter_form.q.value|default:'' }}" placeholder="Search title or description…">
+    </label>
+
+    {% include "tickets/partials/filter_select.html" with field=filter_form.status label="Status" %}
+    {% include "tickets/partials/filter_select.html" with field=filter_form.priority label="Priority" %}
+    {% include "tickets/partials/filter_select.html" with field=filter_form.category label="Category" %}
+
+    {% if user.role != 'REQUESTER' %}
+        {% include "tickets/partials/filter_select.html" with field=filter_form.ordering label="Sort by" %}
     {% endif %}
 </form>
 
-<div class="card">
-    {% if tickets %}
-    <table>
-        <thead>
-            <tr>
-                <th>Priority</th>
-                <th>Title</th>
-                <th>Status</th>
-                <th>Category</th>
-                <th>Created by</th>
-                <th>Assignee</th>
-                <th>Time</th>
-                <th>Action</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for ticket in tickets %}
-            <tr>
-                <td>
-                    <span class="badge badge-{{ ticket.priority|lower }}">
-                        {{ ticket.get_priority_display }}
-                    </span>
-                </td>
-                <td>
-                    <a href="{% url 'tickets:detail' ticket.id %}" style="font-weight: 600; color: #0f172a; text-decoration: none;">
-                        {{ ticket.title }}
-                    </a>
-                </td>
-                <td>
-                    <span class="badge" style="background: #e2e8f0; color: #334155;">
-                        {{ ticket.status_history.first.get_status_display|default:"New" }}
-                    </span>
-                </td>
-                <td>{{ ticket.category.name }}</td>
-                <td>{{ ticket.created_by.username }}</td>
-                <td>
-                    {% if ticket.assignee %}
-                        <span style="font-weight: 500; color: #0f172a;">{{ ticket.assignee.username }}</span>
-                    {% else %}
-                        <span style="color: #94a3b8; font-style: italic;">Unassigned</span>
-                    {% endif %}
-                </td>
-                <td>{{ ticket.created_at|date:"d/m/Y H:i" }}</td>
-                <td>
-                    <a href="{% url 'tickets:detail' ticket.id %}" style="color: #2563eb; text-decoration: none;">Detail &rarr;</a>
-                </td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
-
-    {% if is_paginated %}
-    <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid #e2e8f0;">
-        <span style="color: #64748b; font-size: 0.9rem;">
-            Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }} (Total: {{ page_obj.paginator.count }} tickets)
-        </span>
-        <div>
-            {% if page_obj.has_previous %}
-                <a href="?page={{ page_obj.previous_page_number }}{% if request.GET.q %}&q={{ request.GET.q }}{% endif %}" class="btn" style="padding: 0.35rem 0.75rem; font-size: 0.85rem; background-color: #64748b;">&larr; Previous</a>
-            {% endif %}
-            {% if page_obj.has_next %}
-                <a href="?page={{ page_obj.next_page_number }}{% if request.GET.q %}&q={{ request.GET.q }}{% endif %}" class="btn" style="padding: 0.35rem 0.75rem; font-size: 0.85rem; margin-left: 0.5rem;">Next &rarr;</a>
-            {% endif %}
-        </div>
-    </div>
-    {% endif %}
-
-    {% else %}
-    <p style="text-align: center; color: #64748b; padding: 2rem 0;">
-        {% if request.GET.q %}
-            No tickets found matching keyword "<strong>{{ request.GET.q }}</strong>".
-        {% else %}
-            No ticket created.
-        {% endif %}
-    </p>
-    {% endif %}
+<div id="ticket-table" class="table-area">
+    {% include "tickets/partials/ticket_table.html" %}
 </div>
 {% endblock %}

@@ -22,7 +22,7 @@
 
 <div class="columns">
     <div class="main">
-        <section class="card stack">
+        <section class="card stack detail-description">
             <h2 class="section-label">Description</h2>
             <p class="description-text">{{ ticket.description }}</p>
             {% with attachments=ticket.attachments.all %}
@@ -38,7 +38,7 @@
             {% endwith %}
         </section>
 
-        <section class="stack" id="comments">
+        <section class="stack detail-comments" id="comments">
             {% with comments=ticket.comments.all %}
             <h2 class="comments-header">
                 Comments
@@ -83,7 +83,7 @@
     </div>
 
     <aside class="sidebar">
-        <section class="card stack">
+        <section class="card stack detail-info">
             <h2 class="section-label">Details</h2>
             <dl class="stack">
                 <div class="detail-row"><dt>Requester</dt><dd>{{ ticket.created_by.username }}</dd></div>
@@ -100,7 +100,7 @@
 
         {% include "tickets/partials/ticket_actions.html" %}
 
-        <section class="card stack">
+        <section class="card stack detail-history">
             <h2 class="section-label">History</h2>
             {% for entry in ticket.status_history.all|dictsort:"update_status_at" %}
                 <div class="history-entry">

@@ -1391,13 +1391,39 @@ th {
         padding-block: 10px;
     }
 
+    /*
+     * Ticket detail in one column. .main / .sidebar step aside (display: contents)
+     * so their cards can be reordered: what you can do first, then the context.
+     */
     .columns {
         flex-direction: column;
         align-items: stretch;
+        gap: 16px;
     }
 
+    .columns .main,
     .columns .sidebar {
-        width: 100%;
+        display: contents;
+    }
+
+    .detail-actions {
+        order: 1;
+    }
+
+    .detail-info {
+        order: 2;
+    }
+
+    .detail-description {
+        order: 3;
+    }
+
+    .detail-comments {
+        order: 4;
+    }
+
+    .detail-history {
+        order: 5;
     }
 
     .stats {
@@ -1478,5 +1504,85 @@ th {
 
     .page-jump {
         margin-left: auto;
+    }
+
+    /* Help notes: a bar at the bottom of the screen instead of a bubble
+       that could stick out of the right edge */
+    .help-tip-note {
+        position: fixed;
+        top: auto;
+        left: 12px;
+        right: 12px;
+        bottom: 12px;
+        width: auto;
+        font-size: 13px;
+    }
+
+    /* Ticket detail */
+    .title-row .page-title {
+        width: 100%;
+    }
+
+    .title-row .spacer {
+        display: none;
+    }
+
+    .attachment-tile {
+        width: 96px;
+        height: 64px;
+    }
+
+    .comment {
+        gap: 8px;
+    }
+
+    .comment > img {
+        width: 28px;
+        height: 28px;
+    }
+
+    /* Modals become bottom sheets with full-width buttons */
+    .modal-backdrop {
+        align-items: flex-end;
+        padding: 0;
+    }
+
+    .modal,
+    .modal.modal-sm {
+        width: 100%;
+        max-height: 92dvh;
+        padding: 20px 16px 16px;
+        gap: 14px;
+        border-radius: 16px 16px 0 0;
+    }
+
+    .modal-title {
+        font-size: 18px;
+    }
+
+    .ticket-summary {
+        flex-wrap: wrap;
+    }
+
+    .ticket-summary .text {
+        flex-basis: 100%;
+    }
+
+    .modal-footer .btn {
+        flex: 1;
+    }
+
+    .segmented {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .segmented span {
+        display: block;
+        text-align: center;
+    }
+
+    .lightbox {
+        padding: 12px;
     }
 }

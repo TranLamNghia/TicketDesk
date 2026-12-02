@@ -1,0 +1,132 @@
+{# Swapped by htmx (TicketListView returns only this partial for HX-Request) #}
+{% if tickets %}
+    {% if user.role == 'REQUESTER' %}
+    <div class="data-table requester">
+        <div class="row head">
+            <span>Title</span>
+            <span>Category</span>
+            <span>Priority</span>
+            <span>Status</span>
+            <span>SLA</span>
+            <span>Assignee</span>
+            <span>Updated</span>
+        </div>
+        {% for ticket in tickets %}
+        {% with status=ticket.current_status %}
+        <div class="row">
+            <a class="cell-title" href="{% url 'tickets:detail' ticket.pk %}">{{ ticket.title }}</a>
+            <span class="cell-muted">{{ ticket.category.name|default:"—" }}</span>
+            <span><span class="badge badge-{{ ticket.priority|lower }}">{{ ticket.priority }}</span></span>
+            <span><span class="badge badge-{{ status|lower }}">{{ status }}</span></span>
+            <span><span class="badge badge-{{ ticket.sla.tone }}">{{ ticket.sla.text }}</span></span>
+            <span class="cell-muted">{{ ticket.assignee.username|default:"—" }}</span>
+            <span class="cell-muted">{{ ticket.last_update|date:"d/m H:i" }}</span>
+        </div>
+        {% endwith %}
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="data-table queue">
+        <div class="row head">
+            <span>Priority</span>
+            <span>Title</span>
+            <span>Category</span>
+            <span>Requester</span>
+            <span>Created</span>
+            <span>Status</span>
+            <span>SLA</span>
+            <span>Action</span>
+        </div>
+        {% for ticket in tickets %}
+        {% with status=ticket.current_status %}
+        <div class="row">
+            <span><span class="badge badge-{{ ticket.priority|lower }}">{{ ticket.priority }}</span></span>
+            <a class="cell-title" href="{% url 'tickets:detail' ticket.pk %}">{{ ticket.title }}</a>
+            <span class="cell-muted">{{ ticket.category.name|default:"—" }}</span>
+            <span class="cell-muted">{{ ticket.created_by.username }}</span>
+            <span class="cell-muted">{{ ticket.created_at|date:"d/m H:i" }}</span>
+            <span><span class="badge badge-{{ status|lower }}">{{ status }}</span></span>
+            <span><span class="badge badge-{{ ticket.sla.tone }}">{{ ticket.sla.text }}</span></span>
+            <span>
+                {% if status == 'NEW' and not ticket.assignee and user.is_it_support %}
+                    {% if workload.is_busy %}
+                        {# Max 1 PROCESSING ticket: the service would refuse the claim anyway #}
+                        <button type="button" class="btn btn-secondary" disabled
+                                title="Finish your PROCESSING ticket before claiming a new one">Claim</button>
+                    {% else %}
+                        <form method="post" action="{% url 'tickets:action' ticket.pk 'claim' %}">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-secondary">Claim</button>
+                        </form>
+                    {% endif %}
+                {% else %}
+                    <a class="btn btn-secondary" href="{% url 'tickets:detail' ticket.pk %}">Open</a>
+                {% endif %}
+            </span>
+        </div>
+        {% endwith %}
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if is_paginated %}
+
+    <nav class="pagination" aria-label="Pagination"
+         hx-target="#ticket-table" hx-swap="innerHTML show:top" hx-push-url="true">
+        <span class="pagination-info">
+            Showing {{ page_obj.start_index }}–{{ page_obj.end_index }} of {{ page_obj.paginator.count }}
+        </span>
+        <div class="spacer"></div>
+
+        {% if page_obj.has_previous %}
+            <a class="btn btn-secondary page-btn" aria-label="Previous page"
+               href="{% querystring page=page_obj.previous_page_number %}"
+               hx-get="{% querystring page=page_obj.previous_page_number %}">‹</a>
+        {% else %}
+            <span class="btn btn-secondary page-btn" aria-disabled="true">‹</span>
+        {% endif %}
+
+        {% for number in page_range %}
+            {% if number == page_obj.paginator.ELLIPSIS %}
+                <span class="page-ellipsis">…</span>
+            {% elif number == page_obj.number %}
+                <span class="btn btn-primary page-btn" aria-current="page">{{ number }}</span>
+            {% else %}
+                <a class="btn btn-secondary page-btn page-num"
+                   href="{% querystring page=number %}" hx-get="{% querystring page=number %}">{{ number }}</a>
+            {% endif %}
+        {% endfor %}
+
+        {% if page_obj.has_next %}
+            <a class="btn btn-secondary page-btn" aria-label="Next page"
+               href="{% querystring page=page_obj.next_page_number %}"
+               hx-get="{% querystring page=page_obj.next_page_number %}">›</a>
+        {% else %}
+            <span class="btn btn-secondary page-btn" aria-disabled="true">›</span>
+        {% endif %}
+
+        <form class="page-jump" method="get" action="{{ request.path }}" hx-get="{{ request.path }}">
+            {% for key, value in request.GET.items %}
+                {% if key != "page" %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endif %}
+            {% endfor %}
+            <label>
+                Go to
+                <input class="field-input" type="number" name="page" inputmode="numeric"
+                       min="1" max="{{ page_obj.paginator.num_pages }}" value="{{ page_obj.number }}" required>
+                / {{ page_obj.paginator.num_pages }}
+            </label>
+            <button type="submit" class="btn btn-secondary page-btn">Go</button>
+        </form>
+    </nav>
+    {% endif %}
+{% else %}
+    <div class="data-table">
+        <div class="empty-state">
+            {% if has_filters %}
+                No tickets match the current filters.
+            {% else %}
+                No tickets found.
+            {% endif %}
+        </div>
+    </div>
+{% endif %}

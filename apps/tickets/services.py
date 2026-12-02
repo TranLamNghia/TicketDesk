@@ -8,6 +8,7 @@ from django.db import transaction
 from apps.tickets.models import (
     AssignmentHistory,
     AttachmentComment,
+    AttachmentTicket,
     Comment,
     Ticket,
     TicketHistory,
@@ -475,6 +476,22 @@ def validate_ticket_update(ticket: Ticket, user: User, fields) -> None:
         )
 
 
+@transaction.atomic
+def change_ticket_priority(ticket_id, user: User, priority: str) -> Ticket:
+    if priority not in Ticket.Priority.values:
+        raise ValidationError("Invalid priority.")
+
+    ticket = Ticket.objects.select_for_update().get(pk=ticket_id)
+    validate_ticket_update(ticket, user, {"priority"})
+
+    if ticket.priority != priority:
+        ticket.priority = priority
+        ticket.save(update_fields=["priority"])
+        transaction.on_commit(invalidate_overview_kpis_cache)
+
+    return ticket
+
+
 def validate_comment_permission(ticket: Ticket, author: User) -> None:
     """
     | Status                              | Who can comment                    |
@@ -526,6 +543,23 @@ def create_comment(ticket: Ticket, author: User, content: str, attachment=None):
     )
 
     return comment
+
+
+def add_ticket_attachments(ticket: Ticket, files) -> None:
+    for file_obj in files:
+        AttachmentTicket.objects.create(ticket=ticket, url=file_obj, size=file_obj.size)
+
+
+def remove_ticket_attachments(ticket: Ticket, attachments) -> None:
+    """Delete the given attachments of this ticket (rows and stored files)."""
+    attachments = [a for a in attachments if a.ticket_id == ticket.pk]
+    for attachment in attachments:
+        attachment.delete()
+
+    # Remove the files only once the rows are really gone.
+    transaction.on_commit(
+        lambda: [attachment.url.delete(save=False) for attachment in attachments]
+    )
 
 
 def export_tickets_to_excel(tickets_queryset, output_filename: str = None) -> str:

@@ -103,8 +103,18 @@ class TicketListView(LoginRequiredMixin, TicketQuerysetMixin, ListView):
             "-priority_rank", "created_at", "pk"
         )
 
+    def paginate_queryset(self, queryset, page_size):
+        paginator = self.get_paginator(queryset, page_size)
+        page = paginator.get_page(self.request.GET.get(self.page_kwarg))
+
+        return paginator, page, page.object_list, page.has_other_pages()
+
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
+        page = context["page_obj"]
+        context["page_range"] = page.paginator.get_elided_page_range(
+            page.number, on_each_side=2, on_ends=1
+        )
         tickets = list(context["tickets"])
         for ticket in tickets:
             ticket.sla = get_sla_badge(ticket, ticket.current_status)

@@ -5,13 +5,13 @@
 {% block container_class %}narrow{% endblock %}
 
 {% block content %}
-<form class="card stack" style="width: 420px; max-width: 100%; margin-top: 48px; padding: 28px; gap: 16px;"
+<form class="card stack form-card login-card"
       method="post" action="{% url 'login' %}">
     {% csrf_token %}
-    <h1 class="page-title" style="text-align: center;">Login TicketDesk</h1>
+    <h1 class="page-title text-center">Login TicketDesk</h1>
 
     {% if form.errors %}
-        <p class="field-error" style="text-align: center;">Incorrect username or password!</p>
+        <p class="field-error text-center">Incorrect username or password!</p>
     {% endif %}
 
     <label class="field">

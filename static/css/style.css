@@ -1259,6 +1259,123 @@ th {
     text-transform: uppercase;
 }
 
+th.col-ratio {
+    width: 50%;
+}
+
+.table-scroll {
+    overflow-x: auto;
+}
+
+/* ---------- Forms (new / edit ticket, login) ---------- */
+.form-width {
+    width: 700px;
+    max-width: 100%;
+}
+
+.form-card {
+    padding: 28px;
+    gap: 16px;
+}
+
+.login-card {
+    width: 420px;
+    max-width: 100%;
+    margin-top: 48px;
+}
+
+.form-row {
+    display: flex;
+    gap: 16px;
+}
+
+.form-row > .field {
+    flex: 1;
+}
+
+.field-group {
+    border: none;
+}
+
+.field-group > legend {
+    margin-bottom: 6px;
+}
+
+.form-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 12px;
+}
+
+.text-center {
+    text-align: center;
+}
+
+/* ---------- Analytics ---------- */
+.kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 16px;
+}
+
+.kpi-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    border-top: 4px solid var(--kpi-tone);
+}
+
+.kpi-blue {
+    --kpi-tone: var(--tone-blue-fg);
+    --kpi-value: var(--text-primary);
+}
+
+.kpi-red {
+    --kpi-tone: var(--tone-red-fg);
+}
+
+.kpi-orange {
+    --kpi-tone: var(--tone-orange-fg);
+}
+
+.kpi-green {
+    --kpi-tone: var(--tone-green-fg);
+}
+
+.kpi-label {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-muted);
+}
+
+.kpi-value {
+    font-size: 30px;
+    font-weight: 700;
+    color: var(--kpi-value, var(--kpi-tone));
+}
+
+.ratio-bar {
+    min-width: 120px;
+    height: 10px;
+    border-radius: 4px;
+    background: var(--bg-subtle);
+    overflow: hidden;
+}
+
+.ratio-bar > span {
+    display: block;
+    height: 100%;
+    background: var(--tone-blue-fg);
+}
+
+.ratio-bar.green > span {
+    background: var(--tone-green-fg);
+}
+
+.cell-strong {
+    font-weight: 600;
+}
+
 /* ---------- Messages (Flash) ---------- */
 .messages {
     list-style: none;
@@ -1584,5 +1701,28 @@ th {
 
     .lightbox {
         padding: 12px;
+    }
+
+    /* Forms: fields stacked, buttons share the width */
+    .form-row {
+        flex-direction: column;
+    }
+
+    .form-actions .btn {
+        flex: 1;
+    }
+
+    .login-card {
+        margin-top: 16px;
+    }
+
+    /* Analytics: 2 KPI cards per row */
+    .kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+    }
+
+    .kpi-value {
+        font-size: 24px;
     }
 }

@@ -92,7 +92,7 @@
             {% elif number == page_obj.number %}
                 <span class="btn btn-primary page-btn" aria-current="page">{{ number }}</span>
             {% else %}
-                <a class="btn btn-secondary page-btn"
+                <a class="btn btn-secondary page-btn page-num"
                    href="{% querystring page=number %}" hx-get="{% querystring page=number %}">{{ number }}</a>
             {% endif %}
         {% endfor %}

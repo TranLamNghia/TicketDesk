@@ -49,10 +49,16 @@
             <span><span class="badge badge-{{ ticket.sla.tone }}">{{ ticket.sla.text }}</span></span>
             <span>
                 {% if status == 'NEW' and not ticket.assignee and user.is_it_support %}
-                    <form method="post" action="{% url 'tickets:action' ticket.pk 'claim' %}">
-                        {% csrf_token %}
-                        <button type="submit" class="btn btn-secondary">Claim</button>
-                    </form>
+                    {% if workload.is_busy %}
+                        {# Max 1 PROCESSING ticket: the service would refuse the claim anyway #}
+                        <button type="button" class="btn btn-secondary" disabled
+                                title="Finish your PROCESSING ticket before claiming a new one">Claim</button>
+                    {% else %}
+                        <form method="post" action="{% url 'tickets:action' ticket.pk 'claim' %}">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-secondary">Claim</button>
+                        </form>
+                    {% endif %}
                 {% else %}
                     <a class="btn btn-secondary" href="{% url 'tickets:detail' ticket.pk %}">Open</a>
                 {% endif %}

@@ -33,12 +33,21 @@
             {% include "tickets/partials/help_tip.html" with note="Shared queue. Claim a NEW ticket to start working on it. Each IT Support can hold only 1 PROCESSING ticket; REOPEN tickets come back to you automatically when you are free." %}
         {% endif %}
         <div class="spacer"></div>
-        {# TODO: current PROCESSING ticket and REOPEN count of request.user are not in the view context yet #}
-        <div class="workload">
-            Working on: —
-            <span class="badge badge-amber">–/1 PROCESSING</span>
-            <span class="badge badge-purple">– REOPEN waiting</span>
+        {# IT Support only: an IT Manager never holds tickets, so the banner would always be empty #}
+        {% if workload %}
+        <div class="workload{% if not workload.is_busy %} free{% endif %}">
+            Working on:
+            {% if workload.current_ticket %}
+                <a class="workload-ticket" href="{% url 'tickets:detail' workload.current_ticket.pk %}"
+                   title="{{ workload.current_ticket.title }}">{{ workload.current_ticket.title|truncatechars:40 }}</a>
+            {% else %}
+                <span>— free to claim</span>
+            {% endif %}
+            <a class="badge {% if workload.processing_count > 1 %}badge-red{% elif workload.is_busy %}badge-amber{% else %}badge-green{% endif %}"
+               href="{% url 'tickets:mine' %}?status=PROCESSING">{{ workload.processing_count }}/1 PROCESSING</a>
+            <a class="badge badge-purple" href="{% url 'tickets:mine' %}?status=REOPEN">{{ workload.reopen_count }} REOPEN waiting</a>
         </div>
+        {% endif %}
     </div>
 {% endif %}
 

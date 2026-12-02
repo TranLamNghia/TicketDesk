@@ -960,6 +960,21 @@ textarea.field-input {
     font-weight: 600;
 }
 
+.workload.free {
+    background: var(--tone-green-bg);
+    color: var(--tone-green-fg);
+}
+
+.workload-ticket {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.workload a.badge:hover {
+    filter: brightness(0.95);
+}
+
 /* ---------- Modal (Reassign) ---------- */
 .modal-backdrop {
     position: fixed;

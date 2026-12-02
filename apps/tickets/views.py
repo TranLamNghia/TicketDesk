@@ -35,6 +35,7 @@ from .selectors import (
     count_ticket_by_status,
     get_overview_kpis,
     get_sla_badge,
+    get_support_workload,
     is_solved_window_expired,
 )
 from apps.tickets.services import (
@@ -124,6 +125,9 @@ class TicketListView(LoginRequiredMixin, TicketQuerysetMixin, ListView):
             {"q", "status", "priority", "category"} & self.filter_form.filters().keys()
         )
         context["is_mine"] = False
+
+        if self.request.user.is_it_support:
+            context["workload"] = get_support_workload(self.request.user)
 
         return context
 

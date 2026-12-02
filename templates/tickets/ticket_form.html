@@ -8,10 +8,10 @@
 {% block content %}
 {# ---------- 02 · New ticket / Edit ticket (Requester) ---------- #}
 {% if ticket %}
-    <a class="back-link" style="width: 700px; max-width: 100%;" href="{% url 'tickets:detail' ticket.pk %}">← Back to ticket</a>
+    <a class="back-link form-width" href="{% url 'tickets:detail' ticket.pk %}">← Back to ticket</a>
 {% endif %}
 
-<form class="card stack" style="width: 700px; max-width: 100%; padding: 28px; gap: 16px;"
+<form class="card stack form-card form-width"
       method="post" enctype="multipart/form-data" novalidate>
     {% csrf_token %}
 
@@ -38,8 +38,8 @@
         {% for error in form.title.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
     </label>
 
-    <div style="display: flex; gap: 16px;">
-        <label class="field" style="flex: 1;">
+    <div class="form-row">
+        <label class="field">
             <span class="field-label">Category *</span>
             <select class="field-input" name="{{ form.category.html_name }}" id="{{ form.category.id_for_label }}">
                 <option value="">Select a category</option>
@@ -50,8 +50,8 @@
             {% for error in form.category.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
         </label>
 
-        <fieldset class="field" style="flex: 1; border: none;">
-            <legend class="field-label" style="margin-bottom: 6px;">Suggested priority *</legend>
+        <fieldset class="field field-group">
+            <legend class="field-label">Suggested priority *</legend>
             <div class="segmented">
                 {% for value, label in form.priority.field.choices %}
                     {% if value %}
@@ -111,7 +111,7 @@
         <div class="preview-list" id="attachment-preview" hidden></div>
     </div>
 
-    <div style="display: flex; justify-content: flex-end; gap: 12px;">
+    <div class="form-actions">
         <a href="{% if ticket %}{% url 'tickets:detail' ticket.pk %}{% else %}{% url 'tickets:list' %}{% endif %}" class="btn btn-secondary">Cancel</a>
         <button type="submit" class="btn btn-primary">{% if ticket %}Save changes{% else %}Submit ticket{% endif %}</button>
     </div>

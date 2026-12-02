@@ -37,7 +37,7 @@
             <details class="user-menu">
                 <summary>
                     <img src="{% static 'img/avatar-nav.svg' %}" width="28" height="28" alt="">
-                    {{ user.username }} · {{ user.get_role_display }} ▾
+                    <span>{{ user.username }}<span class="user-role"> · {{ user.get_role_display }}</span></span> ▾
                 </summary>
                 <div class="user-menu-panel">
                     <form action="{% url 'logout' %}" method="post">

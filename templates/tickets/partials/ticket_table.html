@@ -64,20 +64,53 @@
     {% endif %}
 
     {% if is_paginated %}
-    <nav class="pagination" aria-label="Pagination">
+
+    <nav class="pagination" aria-label="Pagination"
+         hx-target="#ticket-table" hx-swap="innerHTML show:top" hx-push-url="true">
+        <span class="pagination-info">
+            Showing {{ page_obj.start_index }}–{{ page_obj.end_index }} of {{ page_obj.paginator.count }}
+        </span>
+        <div class="spacer"></div>
+
         {% if page_obj.has_previous %}
-            <a class="btn btn-secondary" href="{% querystring page=page_obj.previous_page_number %}"
-               hx-get="{% querystring page=page_obj.previous_page_number %}" hx-target="#ticket-table" hx-push-url="true">‹</a>
-            <a class="btn btn-secondary" href="{% querystring page=page_obj.previous_page_number %}"
-               hx-get="{% querystring page=page_obj.previous_page_number %}" hx-target="#ticket-table" hx-push-url="true">{{ page_obj.previous_page_number }}</a>
+            <a class="btn btn-secondary page-btn" aria-label="Previous page"
+               href="{% querystring page=page_obj.previous_page_number %}"
+               hx-get="{% querystring page=page_obj.previous_page_number %}">‹</a>
+        {% else %}
+            <span class="btn btn-secondary page-btn" aria-disabled="true">‹</span>
         {% endif %}
-        <span class="btn btn-primary" aria-current="page">{{ page_obj.number }}</span>
+
+        {% for number in page_range %}
+            {% if number == page_obj.paginator.ELLIPSIS %}
+                <span class="page-ellipsis">…</span>
+            {% elif number == page_obj.number %}
+                <span class="btn btn-primary page-btn" aria-current="page">{{ number }}</span>
+            {% else %}
+                <a class="btn btn-secondary page-btn"
+                   href="{% querystring page=number %}" hx-get="{% querystring page=number %}">{{ number }}</a>
+            {% endif %}
+        {% endfor %}
+
         {% if page_obj.has_next %}
-            <a class="btn btn-secondary" href="{% querystring page=page_obj.next_page_number %}"
-               hx-get="{% querystring page=page_obj.next_page_number %}" hx-target="#ticket-table" hx-push-url="true">{{ page_obj.next_page_number }}</a>
-            <a class="btn btn-secondary" href="{% querystring page=page_obj.next_page_number %}"
-               hx-get="{% querystring page=page_obj.next_page_number %}" hx-target="#ticket-table" hx-push-url="true">›</a>
+            <a class="btn btn-secondary page-btn" aria-label="Next page"
+               href="{% querystring page=page_obj.next_page_number %}"
+               hx-get="{% querystring page=page_obj.next_page_number %}">›</a>
+        {% else %}
+            <span class="btn btn-secondary page-btn" aria-disabled="true">›</span>
         {% endif %}
+
+        <form class="page-jump" method="get" action="{{ request.path }}" hx-get="{{ request.path }}">
+            {% for key, value in request.GET.items %}
+                {% if key != "page" %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endif %}
+            {% endfor %}
+            <label>
+                Go to
+                <input class="field-input" type="number" name="page" inputmode="numeric"
+                       min="1" max="{{ page_obj.paginator.num_pages }}" value="{{ page_obj.number }}" required>
+                / {{ page_obj.paginator.num_pages }}
+            </label>
+            <button type="submit" class="btn btn-secondary page-btn">Go</button>
+        </form>
     </nav>
     {% endif %}
 {% else %}

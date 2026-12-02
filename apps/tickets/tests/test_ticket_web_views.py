@@ -399,3 +399,53 @@ class TestWebActionPosts:
 
         assert self.latest_status(ticket) == TicketHistory.Status.PROCESSING
         assert "reason" in response.content.decode().lower()
+
+
+class TestWebListPagination:
+    @pytest.fixture
+    def support_with_pages(self, client, monkeypatch):
+        from apps.tickets.views import TicketListView
+
+        monkeypatch.setattr(TicketListView, "paginate_by", 2)
+        support = UserFactory(role=User.Role.IT_SUPPORT)
+        client.force_login(support)
+        TicketFactory.create_batch(25)
+
+        return support
+
+    def get(self, client, **params):
+        response = client.get(reverse("tickets:list"), params)
+
+        assert response.status_code == 200
+        return response
+
+    def test_jump_straight_to_page_10(self, client, support_with_pages):
+        response = self.get(client, page=10)
+
+        assert response.context["page_obj"].number == 10
+
+    def test_elided_range_shows_first_and_last_pages(self, client, support_with_pages):
+        html = self.get(client).content.decode()
+
+        assert 'aria-current="page">1</span>' in html
+        assert "page=13" in html
+        assert "…" in html
+        assert 'max="13"' in html
+
+    def test_out_of_range_page_falls_back_to_last_page(
+        self, client, support_with_pages
+    ):
+        response = self.get(client, page=999)
+
+        assert response.context["page_obj"].number == 13
+
+    def test_invalid_page_falls_back_to_first_page(self, client, support_with_pages):
+        response = self.get(client, page="abc")
+
+        assert response.context["page_obj"].number == 1
+
+    def test_go_to_page_form_keeps_current_filters(self, client, support_with_pages):
+        html = self.get(client, priority="MEDIUM").content.decode()
+
+        assert '<input type="hidden" name="priority" value="MEDIUM">' in html
+        assert '<input type="hidden" name="page"' not in html

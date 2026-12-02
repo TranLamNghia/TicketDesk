@@ -449,3 +449,62 @@ class TestWebListPagination:
 
         assert '<input type="hidden" name="priority" value="MEDIUM">' in html
         assert '<input type="hidden" name="page"' not in html
+
+
+class TestWebWorkloadBanner:
+    @pytest.fixture
+    def support(self, client):
+        user = UserFactory(role=User.Role.IT_SUPPORT)
+        client.force_login(user)
+        return user
+
+    def test_busy_support_sees_current_ticket_and_reopen_count(self, client, support):
+        current = ticket_with_status(TicketHistory.Status.PROCESSING, assignee=support)
+        ticket_with_status(TicketHistory.Status.REOPEN, assignee=support)
+        ticket_with_status(TicketHistory.Status.REOPEN, assignee=support)
+
+        response = client.get(reverse("tickets:list"))
+        workload = response.context["workload"]
+        html = response.content.decode()
+
+        assert workload["current_ticket"] == current
+        assert workload["processing_count"] == 1
+        assert workload["reopen_count"] == 2
+        assert reverse("tickets:detail", args=[current.pk]) in html
+        assert "1/1 PROCESSING" in html
+        assert "2 REOPEN waiting" in html
+
+    def test_free_support_sees_free_banner_and_can_claim(self, client, support):
+        new = ticket_with_status(TicketHistory.Status.NEW)
+
+        html = client.get(reverse("tickets:list")).content.decode()
+
+        assert "free to claim" in html
+        assert "0/1 PROCESSING" in html
+        assert action_url(new, "claim") in html
+
+    def test_busy_support_cannot_claim_from_queue(self, client, support):
+        ticket_with_status(TicketHistory.Status.PROCESSING, assignee=support)
+        new = ticket_with_status(TicketHistory.Status.NEW)
+
+        html = client.get(reverse("tickets:list")).content.decode()
+
+        assert action_url(new, "claim") not in html
+        assert "Finish your PROCESSING ticket" in html
+
+    def test_other_supports_tickets_are_not_counted(self, client, support):
+        other = UserFactory(role=User.Role.IT_SUPPORT)
+        ticket_with_status(TicketHistory.Status.PROCESSING, assignee=other)
+
+        workload = client.get(reverse("tickets:list")).context["workload"]
+
+        assert workload["processing_count"] == 0
+        assert workload["current_ticket"] is None
+
+    def test_manager_has_no_banner(self, client):
+        client.force_login(UserFactory(role=User.Role.IT_MANAGER))
+
+        response = client.get(reverse("tickets:list"))
+
+        assert "workload" not in response.context
+        assert "Working on:" not in response.content.decode()

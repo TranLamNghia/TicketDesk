@@ -252,6 +252,33 @@ def get_processing_tickets_of(support_user):
     )
 
 
+def get_support_workload(support_user) -> dict:
+    """
+    "Working on" banner of an IT Support.
+    """
+    counts = get_active_tickets_of(support_user).aggregate(
+        processing=Count(
+            "id", filter=Q(current_status=TicketHistory.Status.PROCESSING)
+        ),
+        reopen=Count("id", filter=Q(current_status=TicketHistory.Status.REOPEN)),
+    )
+    current_ticket = None
+    if counts["processing"]:
+        current_ticket = (
+            get_processing_tickets_of(support_user)
+            .order_by("created_at")
+            .only("pk", "title")
+            .first()
+        )
+
+    return {
+        "current_ticket": current_ticket,
+        "processing_count": counts["processing"],
+        "reopen_count": counts["reopen"],
+        "is_busy": counts["processing"] > 0,
+    }
+
+
 def is_support_busy(support_user, exclude_ticket_id=None) -> bool:
     """IT Support is busy when they hold at least one PROCESSING ticket."""
     qs = get_processing_tickets_of(support_user)

@@ -766,16 +766,25 @@ textarea.field-input {
     gap: 8px;
 }
 
-.attachment-tile {
-    width: 110px;
-    height: 72px;
-    border-radius: var(--radius-sm);
-    background: var(--tone-blue-bg);
-    object-fit: cover;
+/* Image thumbnails show the whole image (no crop): scaled down to fit the max box;
+   very small or very thin images are letterboxed inside the min box (contain) */
+:root {
+    --thumb-max-w: 240px;
+    --thumb-max-h: 160px;
+    --thumb-min-w: 72px;
+    --thumb-min-h: 48px;
 }
 
-.attachment-tile:nth-child(even) {
-    background: var(--tone-purple-bg);
+.attachment-tile {
+    display: block;
+    min-width: var(--thumb-min-w);
+    min-height: var(--thumb-min-h);
+    max-width: var(--thumb-max-w);
+    max-height: var(--thumb-max-h);
+    object-fit: contain;
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-sm);
+    background: var(--bg-subtle);
 }
 
 .detail-row {
@@ -865,20 +874,29 @@ textarea.field-input {
 
 /* Comment image: real thumbnail on top, file name below */
 .image-thumb:has(.image-thumb-img) {
+    width: min-content;
+    height: auto;
     justify-content: flex-start;
     gap: 0;
     overflow: hidden;
 }
 
 .image-thumb-img {
-    width: 100%;
-    height: 66px;
-    object-fit: cover;
+    display: block;
+    min-width: var(--thumb-min-w);
+    min-height: var(--thumb-min-h);
+    max-width: var(--thumb-max-w);
+    max-height: var(--thumb-max-h);
+    object-fit: contain;
     background: var(--bg-subtle);
 }
 
+/* width: 0 + min-width: 100% -> the name follows the image width instead of widening the tile */
 .image-thumb:has(.image-thumb-img) span {
-    padding: 3px 6px 0;
+    width: 0;
+    min-width: 100%;
+    max-width: none;
+    padding: 3px 6px 4px;
 }
 
 /* ---------- Image preview before upload ---------- */
@@ -890,7 +908,7 @@ textarea.field-input {
 
 .preview-item {
     position: relative;
-    width: 128px;
+    width: min-content;
     display: flex;
     flex-direction: column;
     gap: 4px;
@@ -900,9 +918,11 @@ textarea.field-input {
 
 .preview-item img {
     display: block;
-    width: 128px;
-    height: 88px;
-    object-fit: cover;
+    min-width: var(--thumb-min-w);
+    min-height: var(--thumb-min-h);
+    max-width: var(--thumb-max-w);
+    max-height: var(--thumb-max-h);
+    object-fit: contain;
     border: 1px solid var(--border-default);
     border-radius: var(--radius-sm);
     background: var(--bg-subtle);
@@ -912,6 +932,18 @@ textarea.field-input {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+/* The caption follows the image width instead of widening the item */
+.preview-item > .preview-name,
+.preview-item > .preview-check {
+    width: 0;
+    min-width: 100%;
+}
+
+.preview-check .preview-name {
+    flex: 1;
+    min-width: 0;
 }
 
 .preview-remove {
@@ -1644,9 +1676,9 @@ th.col-ratio {
         display: none;
     }
 
-    .attachment-tile {
-        width: 96px;
-        height: 64px;
+    :root {
+        --thumb-max-w: 160px;
+        --thumb-max-h: 120px;
     }
 
     .comment {

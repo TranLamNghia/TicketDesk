@@ -22,5 +22,13 @@ class UserAdmin(BaseUserAdmin):
     )
 
     add_fieldsets = BaseUserAdmin.add_fieldsets + (
-        ("Delegation and Roles", {"fields": ("role",)}),
+        (
+            "Delegation and Roles",
+            {
+                "fields": (
+                    "email",
+                    "role",
+                )
+            },
+        ),
     )

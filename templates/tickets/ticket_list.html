@@ -26,11 +26,11 @@
         {% if is_mine %}
             <h1 class="page-title">My tickets</h1>
             <span class="badge badge-new">{{ page_obj.paginator.count|default:0 }} tickets</span>
-            {% include "tickets/partials/help_tip.html" with note="Tickets currently assigned to you. Each IT Support can hold only 1 PROCESSING ticket; REOPEN tickets come back to you automatically when you are free." %}
+            {% include "tickets/partials/help_tip.html" with note="Tickets currently assigned to you. Each IT Support can hold only 1 PROCESSING ticket; a REOPEN ticket waits for you until you open it and press Resume." %}
         {% else %}
             <h1 class="page-title">Ticket List</h1>
             <span class="badge badge-new">{{ page_obj.paginator.count|default:0 }} tickets</span>
-            {% include "tickets/partials/help_tip.html" with note="Shared queue. Claim a NEW ticket to start working on it. Each IT Support can hold only 1 PROCESSING ticket; REOPEN tickets come back to you automatically when you are free." %}
+            {% include "tickets/partials/help_tip.html" with note="Shared queue. Claim a NEW ticket to start working on it. Each IT Support can hold only 1 PROCESSING ticket; a REOPEN ticket waits for you until you open it and press Resume." %}
         {% endif %}
         <div class="spacer"></div>
         {# IT Support only: an IT Manager never holds tickets, so the banner would always be empty #}

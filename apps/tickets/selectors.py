@@ -1,5 +1,6 @@
-from django.core.cache import cache
 from datetime import timedelta
+
+from django.core.cache import cache
 from django.db.models import (
     Case,
     Count,
@@ -13,6 +14,7 @@ from django.db.models import (
 )
 from django.db.models.functions import Coalesce
 from django.utils import timezone
+
 from apps.tickets.models import Ticket, TicketHistory
 
 

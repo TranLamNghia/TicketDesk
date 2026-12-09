@@ -14,11 +14,9 @@ def backwards(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-    dependencies = [
-        ("tickets", "0001_initial"),
-    ]
+    dependencies = (("tickets", "0001_initial"),)
 
-    operations = [
+    operations = (
         migrations.AlterField(
             model_name="tickethistory",
             name="status",
@@ -37,4 +35,4 @@ class Migration(migrations.Migration):
             ),
         ),
         migrations.RunPython(forwards, backwards),
-    ]
+    )

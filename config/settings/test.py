@@ -1,7 +1,5 @@
 # Test environment settings
-# ruff: noqa: F403, F405
 from .base import *
-
 
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 

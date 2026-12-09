@@ -1,60 +1,60 @@
-from rest_framework import viewsets, permissions, filters
-from rest_framework.decorators import action
-from rest_framework import status
-from rest_framework.response import Response
-from rest_framework.parsers import JSONParser, MultiPartParser, FormParser
 from pathlib import Path
-from django.http import FileResponse, Http404
 
-from apps.tickets.services import (
-    claim_ticket,
-    reassign_ticket,
-    assign_ticket,
-    solve_ticket,
-    reject_ticket,
-    close_ticket,
-    reopen_ticket,
-    resume_ticket,
-    cancel_ticket,
-    create_comment,
-    validate_ticket_update,
-)
-from django_filters.rest_framework import DjangoFilterBackend
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
-from apps.users.models import User
-from apps.tickets.models import (
-    Category,
-    Ticket,
-    TicketHistory,
-    Comment,
-    AttachmentTicket,
+from django.http import FileResponse, Http404
+from django_filters.rest_framework import DjangoFilterBackend
+from rest_framework import filters, permissions, status, viewsets
+from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError as DRFValidationError
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
+from rest_framework.response import Response
+
+from apps.tickets.api.exceptions import SERVICE_EXCEPTIONS, to_api_exception
+from apps.tickets.api.filters import TicketFilter, TicketOrderingFilter
+from apps.tickets.api.permissions import (
+    IsManager,
+    IsManagerOrReadOnly,
+    IsRequester,
+    IsSupport,
+    IsSupportOrManager,
+    IsTicketAccessAllowed,
 )
 from apps.tickets.api.serializers import (
     CategorySerializer,
-    TicketListSerializer,
-    TicketDetailSerializer,
-    TicketCreateSerializer,
     CommentSerializer,
+    TicketCreateSerializer,
+    TicketDetailSerializer,
+    TicketListSerializer,
 )
-from apps.tickets.api.permissions import (
-    IsManagerOrReadOnly,
-    IsTicketAccessAllowed,
-    IsManager,
-    IsSupport,
-    IsSupportOrManager,
-    IsRequester,
-)
-from apps.tickets.api.exceptions import SERVICE_EXCEPTIONS, to_api_exception
-from apps.tickets.api.filters import TicketFilter, TicketOrderingFilter
 from apps.tickets.api.throttles import enforce_ticket_creation_quota
+from apps.tickets.models import (
+    AttachmentTicket,
+    Category,
+    Comment,
+    Ticket,
+    TicketHistory,
+)
 from apps.tickets.selectors import (
     HANDLED_STATUSES,
     PRIORITY_RANK,
     filter_by_current_status,
 )
-from rest_framework.exceptions import ValidationError as DRFValidationError
+from apps.tickets.services import (
+    assign_ticket,
+    cancel_ticket,
+    claim_ticket,
+    close_ticket,
+    create_comment,
+    reassign_ticket,
+    reject_ticket,
+    reopen_ticket,
+    resume_ticket,
+    solve_ticket,
+    validate_ticket_update,
+)
 from apps.tickets.tasks import export_tickets_excel_task
+from apps.users.models import User
 
 
 def _get_active_support(user_id):
@@ -70,28 +70,28 @@ def _get_active_support(user_id):
 class CategoryViewSet(viewsets.ModelViewSet):
     queryset = Category.objects.all()
     serializer_class = CategorySerializer
-    permission_classes = [IsManagerOrReadOnly]
-    filter_backends = [filters.SearchFilter, filters.OrderingFilter]
-    search_fields = ["name"]
-    ordering_fields = ["name"]
+    permission_classes = (IsManagerOrReadOnly,)
+    filter_backends = (filters.SearchFilter, filters.OrderingFilter)
+    search_fields = ("name",)
+    ordering_fields = ("name",)
 
 
 class TicketViewSet(viewsets.ModelViewSet):
-    permission_classes = [permissions.IsAuthenticated, IsTicketAccessAllowed]
+    permission_classes = (permissions.IsAuthenticated, IsTicketAccessAllowed)
     # Tickets are never deleted: finished tickets keep their history
     # (use the cancel / reject actions instead).
-    http_method_names = ["get", "post", "put", "patch", "head", "options"]
+    http_method_names = ("get", "post", "put", "patch", "head", "options")
 
-    parser_classes = [JSONParser, MultiPartParser, FormParser]
-    filter_backends = [
+    parser_classes = (JSONParser, MultiPartParser, FormParser)
+    filter_backends = (
         DjangoFilterBackend,
         filters.SearchFilter,
         TicketOrderingFilter,
-    ]
+    )
     filterset_class = TicketFilter
-    search_fields = ["title", "description"]
-    ordering_fields = ["created_at", "priority"]
-    ordering = ["-created_at"]
+    search_fields = ("title", "description")
+    ordering_fields = ("created_at", "priority")
+    ordering = ("-created_at",)
 
     def get_queryset(self):
         user = self.request.user
@@ -423,9 +423,9 @@ class TicketViewSet(viewsets.ModelViewSet):
 
 class CommentViewSet(viewsets.ModelViewSet):
     serializer_class = CommentSerializer
-    permission_classes = [permissions.IsAuthenticated]
-    parser_classes = [JSONParser, MultiPartParser, FormParser]
-    http_method_names = ["get", "post", "head", "options"]
+    permission_classes = (permissions.IsAuthenticated,)
+    parser_classes = (JSONParser, MultiPartParser, FormParser)
+    http_method_names = ("get", "post", "head", "options")
 
     def get_queryset(self):
         qs = Comment.objects.select_related("author", "ticket").prefetch_related(

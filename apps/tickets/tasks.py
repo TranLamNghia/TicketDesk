@@ -1,12 +1,14 @@
+from pathlib import Path
+
 from celery import shared_task
+
+from apps.notifications.tasks import send_ticket_notification_email
+from apps.tickets.models import Ticket
 from apps.tickets.services import (
     auto_close_solved_tickets,
+    export_tickets_to_excel,
 )
-from pathlib import Path
-from apps.tickets.models import Ticket
-from apps.tickets.services import export_tickets_to_excel
 from apps.users.models import User
-from apps.notifications.tasks import send_ticket_notification_email
 
 
 @shared_task
@@ -17,7 +19,7 @@ def auto_close_solved_tickets_task() -> int:
 
 
 @shared_task(bind=True)
-def export_tickets_excel_task(self, user_id: str = None) -> str:
+def export_tickets_excel_task(self, user_id: str | None = None) -> str:
     queryset = (
         Ticket.objects.select_related("category", "created_by", "assignee")
         .prefetch_related("status_history")

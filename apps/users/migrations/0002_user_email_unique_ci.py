@@ -5,12 +5,12 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-    dependencies = [
+    dependencies = (
         ("auth", "0012_alter_user_first_name_max_length"),
         ("users", "0001_initial"),
-    ]
+    )
 
-    operations = [
+    operations = (
         migrations.AddConstraint(
             model_name="user",
             constraint=models.UniqueConstraint(
@@ -19,4 +19,4 @@ class Migration(migrations.Migration):
                 name="user_email_unique_ci",
             ),
         ),
-    ]
+    )

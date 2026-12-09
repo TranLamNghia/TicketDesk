@@ -5,12 +5,12 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-    dependencies = [
+    dependencies = (
         ("tickets", "0003_add_cancelled_status"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
-    ]
+    )
 
-    operations = [
+    operations = (
         migrations.AlterModelOptions(
             name="ticket",
             options={
@@ -36,4 +36,4 @@ class Migration(migrations.Migration):
                 name="ticket_title_not_empty",
             ),
         ),
-    ]
+    )

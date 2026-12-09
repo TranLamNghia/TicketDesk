@@ -1,6 +1,7 @@
-from pathlib import Path
-import environ
 from datetime import timedelta
+from pathlib import Path
+
+import environ
 from celery.schedules import crontab
 
 # Root: /TTTN/ticketdesk/ (parent 3 level)

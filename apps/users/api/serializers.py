@@ -14,7 +14,7 @@ class ITSupportSerializer(ModelSerializer):
 
     class Meta:
         model = User
-        fields = ["id", "username", "email", "is_active", "current_ticket"]
+        fields = ("id", "username", "email", "is_active", "current_ticket")
         read_only_fields = fields
 
     def get_current_ticket(self, obj):
@@ -35,7 +35,7 @@ class ITSupportUpdateSerializer(ModelSerializer):
 
     class Meta:
         model = User
-        fields = ["username"]
+        fields = ("username",)
 
     def validate_username(self, value):
         taken = (
@@ -101,7 +101,7 @@ class RegisterSerializer(serializers.Serializer):
 class RegisteredUserSerializer(ModelSerializer):
     class Meta:
         model = User
-        fields = ["id", "username", "email", "role"]
+        fields = ("id", "username", "email", "role")
         read_only_fields = fields
 
 

@@ -4,11 +4,9 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-    dependencies = [
-        ("tickets", "0002_rename_reject_to_rejected"),
-    ]
+    dependencies = (("tickets", "0002_rename_reject_to_rejected"),)
 
-    operations = [
+    operations = (
         migrations.AlterField(
             model_name="tickethistory",
             name="status",
@@ -27,4 +25,4 @@ class Migration(migrations.Migration):
                 verbose_name="Status",
             ),
         ),
-    ]
+    )

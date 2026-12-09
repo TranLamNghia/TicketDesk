@@ -4,13 +4,14 @@ from rest_framework.serializers import (
     SerializerMethodField,
     ValidationError,
 )
+
 from apps.tickets.models import (
+    AttachmentComment,
+    AttachmentTicket,
     Category,
     Comment,
     Ticket,
     TicketHistory,
-    AttachmentTicket,
-    AttachmentComment,
 )
 from apps.tickets.selectors import (
     get_resolved_at,
@@ -25,8 +26,8 @@ from apps.users.models import User
 class CategorySerializer(ModelSerializer):
     class Meta:
         model = Category
-        fields = ["id", "name"]
-        read_only_fields = ["id"]
+        fields = ("id", "name")
+        read_only_fields = ("id",)
 
     def validate_name(self, value):
         clean_name = value.strip()
@@ -40,20 +41,20 @@ class CategorySerializer(ModelSerializer):
 class AttachmentTicketSerializer(ModelSerializer):
     class Meta:
         model = AttachmentTicket
-        fields = ["id", "url", "size"]
+        fields = ("id", "url", "size")
         read_only_fields = fields
 
 
 class CommentAuthorSerializer(ModelSerializer):
     class Meta:
         model = User
-        fields = ["id", "username", "role"]
+        fields = ("id", "username", "role")
 
 
 class AttachmentCommentSerializer(ModelSerializer):
     class Meta:
         model = AttachmentComment
-        fields = ["id", "url", "size"]
+        fields = ("id", "url", "size")
         read_only_fields = fields
 
 
@@ -64,7 +65,7 @@ class CommentSerializer(ModelSerializer):
 
     class Meta:
         model = Comment
-        fields = [
+        fields = (
             "id",
             "ticket",
             "author",
@@ -72,8 +73,8 @@ class CommentSerializer(ModelSerializer):
             "comment_at",
             "attachments",
             "attachment",
-        ]
-        read_only_fields = ["id", "author", "comment_at", "attachments"]
+        )
+        read_only_fields = ("id", "author", "comment_at", "attachments")
 
     def validate_attachment(self, file_obj):
         # US14 KB4: comment attachments only accept .png/.jpg up to 5MB
@@ -91,7 +92,7 @@ class CommentSerializer(ModelSerializer):
 class TicketUserSummarySerializer(ModelSerializer):
     class Meta:
         model = User
-        fields = ["id", "username", "role"]
+        fields = ("id", "username", "role")
 
 
 class TicketListSerializer(ModelSerializer):
@@ -108,7 +109,7 @@ class TicketListSerializer(ModelSerializer):
 
     class Meta:
         model = Ticket
-        fields = [
+        fields = (
             "id",
             "title",
             "status",
@@ -122,7 +123,7 @@ class TicketListSerializer(ModelSerializer):
             "is_overdue",
             "resolved_at",
             "is_resolved_late",
-        ]
+        )
         read_only_fields = fields
 
     def get_status(self, obj):
@@ -157,7 +158,7 @@ class TicketListSerializer(ModelSerializer):
 class TicketHistorySerializer(ModelSerializer):
     class Meta:
         model = TicketHistory
-        fields = ["id", "status", "update_status_at"]
+        fields = ("id", "status", "update_status_at")
         read_only_fields = fields
 
 
@@ -167,13 +168,13 @@ class TicketDetailSerializer(TicketListSerializer):
     attachments = AttachmentTicketSerializer(many=True, read_only=True)
 
     class Meta(TicketListSerializer.Meta):
-        fields = TicketListSerializer.Meta.fields + [
+        fields = TicketListSerializer.Meta.fields + (
             "description",
             "note",
             "comments",
             "status_history",
             "attachments",
-        ]
+        )
         read_only_fields = fields
 
 
@@ -183,8 +184,8 @@ class TicketCreateSerializer(ModelSerializer):
 
     class Meta:
         model = Ticket
-        fields = ["id", "title", "description", "priority", "category", "attachment"]
-        read_only_fields = ["id"]
+        fields = ("id", "title", "description", "priority", "category", "attachment")
+        read_only_fields = ("id",)
 
     def validate_title(self, value):
         clean_title = value.strip()

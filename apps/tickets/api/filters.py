@@ -1,3 +1,5 @@
+from typing import ClassVar
+
 import django_filters
 from rest_framework.filters import OrderingFilter
 
@@ -16,7 +18,7 @@ class TicketFilter(django_filters.FilterSet):
 
     class Meta:
         model = Ticket
-        fields = {
+        fields: ClassVar[dict] = {
             "priority": ["exact"],
             "category": ["exact"],
             "created_by": ["exact"],

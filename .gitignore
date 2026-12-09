@@ -431,3 +431,6 @@ FodyWeavers.xsd
 
 # Media local file
 /media/
+
+# SQLite
+db.sqlite*

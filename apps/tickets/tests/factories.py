@@ -1,12 +1,13 @@
 import factory
-from apps.tickets.models import Category, Ticket, TicketHistory, Comment
+
+from apps.tickets.models import Category, Comment, Ticket, TicketHistory
 from apps.users.models import User
 
 
 class UserFactory(factory.django.DjangoModelFactory):
     class Meta:
         model = User
-        django_get_or_create = ["username"]
+        django_get_or_create = ("username",)
 
     username = factory.Sequence(lambda n: f"user_{n}")
     email = factory.LazyAttribute(lambda o: f"{o.username}@example.com")
@@ -24,7 +25,7 @@ class UserFactory(factory.django.DjangoModelFactory):
 class CategoryFactory(factory.django.DjangoModelFactory):
     class Meta:
         model = Category
-        django_get_or_create = ["name"]
+        django_get_or_create = ("name",)
 
     name = factory.Sequence(lambda n: f"Category {n}")
 

@@ -5,7 +5,7 @@ media/
 .git/
 .gitignore
 *.pyc
-db.sqllite*
+db.sqlite*
 staticfiles/
 .pytest_cache/
 .ruff_cache/

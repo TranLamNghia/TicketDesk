@@ -2,12 +2,6 @@ version = 1
 revision = 5
 requires-python = ">=3.12"
 
-[manifest]
-members = [
-    "ticketdesk",
-    "tttn",
-]
-
 [[package]]
 name = "amqp"
 version = "5.4.2"
@@ -905,7 +899,7 @@ wheels = [
 [[package]]
 name = "ticketdesk"
 version = "0.1.0"
-source = { editable = "ticketdesk" }
+source = { editable = "." }
 dependencies = [
     { name = "celery" },
     { name = "django" },
@@ -957,21 +951,6 @@ dev = [
     { name = "pytest-cov", specifier = ">=7.1.0" },
     { name = "pytest-django", specifier = ">=4.14.0" },
     { name = "ruff", specifier = ">=0.17.1" },
-]
-
-[[package]]
-name = "tttn"
-version = "0.1.0"
-source = { editable = "." }
-dependencies = [
-    { name = "django" },
-    { name = "django-debug-toolbar" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "django", specifier = ">=6.1.2" },
-    { name = "django-debug-toolbar", specifier = ">=8.0.0" },
 ]
 
 [[package]]

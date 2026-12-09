@@ -1,10 +1,12 @@
+from typing import ClassVar
+
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.http import HttpResponse
 from django.db import transaction
 from django.db.models import Q
-from django.shortcuts import redirect, get_object_or_404, render
+from django.http import HttpResponse
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
 from django.views.generic import (
     CreateView,
@@ -16,28 +18,9 @@ from django.views.generic import (
 )
 from rest_framework.exceptions import Throttled
 
-from apps.users.models import User
 from apps.tickets.api.throttles import enforce_ticket_creation_quota
 from apps.tickets.forms import TicketFilterForm, TicketForm
 from apps.tickets.models import Ticket, TicketHistory
-from .services import (
-    REQUESTER_EDITABLE_FIELDS,
-    TicketConflictError,
-    add_ticket_attachments,
-    remove_ticket_attachments,
-    validate_ticket_update,
-    create_comment,
-)
-from .selectors import (
-    PRIORITY_RANK,
-    annotate_ticket_status,
-    count_solved_ticket_per_IT_Support,
-    count_ticket_by_status,
-    get_overview_kpis,
-    get_sla_badge,
-    get_support_workload,
-    is_solved_window_expired,
-)
 from apps.tickets.services import (
     assign_ticket,
     cancel_ticket,
@@ -50,7 +33,27 @@ from apps.tickets.services import (
     resume_ticket,
     solve_ticket,
 )
+from apps.users.models import User
 from apps.users.selectors import get_it_supports
+
+from .selectors import (
+    PRIORITY_RANK,
+    annotate_ticket_status,
+    count_solved_ticket_per_IT_Support,
+    count_ticket_by_status,
+    get_overview_kpis,
+    get_sla_badge,
+    get_support_workload,
+    is_solved_window_expired,
+)
+from .services import (
+    REQUESTER_EDITABLE_FIELDS,
+    TicketConflictError,
+    add_ticket_attachments,
+    create_comment,
+    remove_ticket_attachments,
+    validate_ticket_update,
+)
 
 
 class TicketQuerysetMixin:
@@ -260,7 +263,7 @@ class TicketActionView(LoginRequiredMixin, View):
     STAFF = (User.Role.IT_SUPPORT, User.Role.IT_MANAGER)
     REQUESTER = (User.Role.REQUESTER,)
 
-    ACTIONS = {
+    ACTIONS: ClassVar[dict] = {
         "claim": (
             SUPPORT,
             lambda ticket, user, data: claim_ticket(ticket.pk, user),

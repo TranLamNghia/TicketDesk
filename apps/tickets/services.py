@@ -1,10 +1,16 @@
 from pathlib import Path
-from django.conf import settings
+
 import openpyxl
-from openpyxl.styles import Font, PatternFill, Alignment
+from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
+from openpyxl.styles import Alignment, Font, PatternFill
 
+from apps.notifications.tasks import (
+    send_comment_notification_email,
+    send_ticket_assigned_email,
+    send_ticket_status_changed_email,
+)
 from apps.tickets.models import (
     AssignmentHistory,
     AttachmentComment,
@@ -18,14 +24,9 @@ from apps.tickets.selectors import (
     TERMINAL_STATUSES,
     get_current_status,
     get_solved_tickets_to_auto_close,
+    invalidate_overview_kpis_cache,
     is_solved_window_expired,
     is_support_busy,
-    invalidate_overview_kpis_cache,
-)
-from apps.notifications.tasks import (
-    send_comment_notification_email,
-    send_ticket_assigned_email,
-    send_ticket_status_changed_email,
 )
 from apps.users.models import User
 
@@ -562,7 +563,9 @@ def remove_ticket_attachments(ticket: Ticket, attachments) -> None:
     )
 
 
-def export_tickets_to_excel(tickets_queryset, output_filename: str = None) -> str:
+def export_tickets_to_excel(
+    tickets_queryset, output_filename: str | None = None
+) -> str:
     export_dir = Path(settings.MEDIA_ROOT)
     export_dir.mkdir(parents=True, exist_ok=True)
 

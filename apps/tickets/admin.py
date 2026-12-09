@@ -53,7 +53,7 @@ class TicketAdmin(admin.ModelAdmin):
         "assignee__username",
     )
     readonly_fields = ("created_at", "id")
-    inlines = [TicketHistoryInline, AttachmentTicketInline, CommentInline]
+    inlines = (TicketHistoryInline, AttachmentTicketInline, CommentInline)
 
 
 @admin.register(TicketHistory)

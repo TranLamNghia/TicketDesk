@@ -1,12 +1,12 @@
 from celery import shared_task
 from django.conf import settings
 from django.core.mail import send_mail
-from apps.tickets.models import Ticket, Comment
-from apps.users.models import User
+
+from apps.tickets.models import Comment, Ticket
 from apps.tickets.selectors import (
     get_current_status,
 )
-
+from apps.users.models import User
 
 from_email = getattr(settings, "DEFAULT_FROM_EMAIL", "noreply@rainscales.com")
 
@@ -23,7 +23,7 @@ def send_ticket_notification_email(
             recipient_list=[recipient_email],
         )
 
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         raise self.retry(exc=exc)
 
 
@@ -48,7 +48,7 @@ def send_ticket_status_changed_email(self, ticket_id: str):
 
     except Ticket.DoesNotExist:
         return
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         raise self.retry(exc=exc)
 
 
@@ -82,7 +82,7 @@ def send_ticket_assigned_email(
 
     except (Ticket.DoesNotExist, User.DoesNotExist):
         return
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         raise self.retry(exc=exc)
 
 
@@ -120,5 +120,5 @@ def send_comment_notification_email(self, comment_id: str):
 
     except Comment.DoesNotExist:
         return
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         raise self.retry(exc=exc)

@@ -1,3 +1,4 @@
+[tool.uv.workspace]
 [project]
 name = "ticketdesk"
 version = "0.1.0"
@@ -13,6 +14,7 @@ dependencies = [
     "djangorestframework-simplejwt>=5.5.1",
     "drf-spectacular>=0.30.0",
     "openpyxl>=3.1.5",
+    "packaging>=26.3",
     "psycopg[binary]>=3.3.6",
     "redis>=8.1.0",
 ]

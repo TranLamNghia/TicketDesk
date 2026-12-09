@@ -39,8 +39,8 @@ class ITSupportViewSet(
     mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet
 ):
     serializer_class = ITSupportSerializer
-    filter_backends = []
-    http_method_names = ["get", "post", "patch", "head", "options"]
+    filter_backends = ()
+    http_method_names = ("get", "post", "patch", "head", "options")
 
     def get_permissions(self):
         if self.action in ("list", "retrieve"):
@@ -96,8 +96,8 @@ class ITSupportViewSet(
 
 
 class RegisterView(APIView):
-    permission_classes = [permissions.AllowAny]
-    authentication_classes = []
+    permission_classes = (permissions.AllowAny,)
+    authentication_classes = ()
     serializer_class = RegisterSerializer
 
     def post(self, request):
@@ -120,7 +120,7 @@ class RegisterView(APIView):
 
 
 class ChangePasswordView(APIView):
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = (permissions.IsAuthenticated,)
     serializer_class = ChangePasswordSerializer
 
     def post(self, request):

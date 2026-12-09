@@ -5,10 +5,10 @@ from rest_framework.test import APIClient
 from apps.tickets.models import TicketHistory
 from apps.tickets.tests.factories import (
     CategoryFactory,
+    CommentFactory,
     TicketFactory,
     TicketHistoryFactory,
     UserFactory,
-    CommentFactory,
 )
 from apps.users.models import User
 

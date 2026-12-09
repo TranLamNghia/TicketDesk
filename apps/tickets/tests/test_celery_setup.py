@@ -1,6 +1,8 @@
 import pytest
-from config.celery import app as celery_app, debug_task
+
 from apps.tickets.tasks import auto_close_solved_tickets_task
+from config.celery import app as celery_app
+from config.celery import debug_task
 
 
 def test_celery_app_configuration():

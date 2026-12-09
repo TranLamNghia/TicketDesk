@@ -1,5 +1,6 @@
 from rest_framework.routers import DefaultRouter
-from apps.tickets.api.views import CategoryViewSet, TicketViewSet, CommentViewSet
+
+from apps.tickets.api.views import CategoryViewSet, CommentViewSet, TicketViewSet
 
 router = DefaultRouter()
 router.register(r"categories", CategoryViewSet, basename="category")

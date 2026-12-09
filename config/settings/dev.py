@@ -1,5 +1,4 @@
 # Dev environment (Postgres Docker 5433, Redis 6379, DEBUG=True)
-# ruff: noqa: F403, F405
 from .base import *
 
 DEBUG = True

@@ -1,12 +1,12 @@
 import pytest
 from django.core.exceptions import ValidationError
 
-from apps.tickets.models import TicketHistory, AssignmentHistory
-from apps.tickets.services import claim_ticket, assign_ticket, reassign_ticket
+from apps.tickets.models import AssignmentHistory, TicketHistory
+from apps.tickets.services import assign_ticket, claim_ticket, reassign_ticket
 from apps.tickets.tests.factories import (
     TicketFactory,
-    UserFactory,
     TicketHistoryFactory,
+    UserFactory,
 )
 from apps.users.models import User
 

@@ -1,15 +1,16 @@
 import pytest
 from django.core import mail
-from apps.tickets.services import TicketHistory
+
 from apps.tickets.services import (
-    claim_ticket,
+    TicketHistory,
     assign_ticket,
+    claim_ticket,
     create_comment,
 )
 from apps.tickets.tests.factories import (
     TicketFactory,
-    UserFactory,
     TicketHistoryFactory,
+    UserFactory,
 )
 from apps.users.models import User
 

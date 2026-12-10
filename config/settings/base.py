@@ -164,6 +164,10 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.tickets.tasks.auto_close_solved_tickets_task",
         "schedule": crontab(minute="*/15"),
     },
+    "flush-expired-tokens-daily": {
+        "task": "apps.users.tasks.flush_expired_tokens_task",
+        "schedule": crontab(hour=2, minute=0),
+    },
 }
 
 # Cache Configuration with Redis

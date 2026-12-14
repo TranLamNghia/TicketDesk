@@ -109,7 +109,7 @@ class TicketListSerializer(ModelSerializer):
 
     class Meta:
         model = Ticket
-        fields = (
+        fields: tuple[str, ...] = (
             "id",
             "title",
             "status",

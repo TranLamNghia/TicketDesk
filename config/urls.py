@@ -11,6 +11,7 @@ from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 urlpatterns = [
     path("admin/", admin.site.urls),
+    path("accounts/", include("apps.users.urls")),
     path("accounts/", include("django.contrib.auth.urls")),
     path("tickets/", include("apps.tickets.urls", namespace="tickets")),
     # Simple JWT endpoints

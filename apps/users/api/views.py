@@ -9,18 +9,23 @@ from apps.tickets.api.exceptions import SERVICE_EXCEPTIONS, to_api_exception
 from apps.tickets.api.permissions import IsManager, IsSupportOrManager
 from apps.users.api.serializers import (
     ChangePasswordSerializer,
+    ForgotPasswordSerializer,
     GrantITSupportSerializer,
     ITSupportSerializer,
     ITSupportUpdateSerializer,
     RegisteredUserSerializer,
     RegisterSerializer,
+    ResetPasswordSerializer,
 )
 from apps.users.selectors import get_it_supports
 from apps.users.services import (
+    PASSWORD_RESET_REQUESTED_MESSAGE,
     change_password,
     deactivate_it_support,
     grant_it_support_role,
     register_requester,
+    request_password_reset,
+    reset_password,
 )
 
 
@@ -133,4 +138,43 @@ class ChangePasswordView(APIView):
 
         return Response(
             {"detail": "Password changed successfully."}, status=status.HTTP_200_OK
+        )
+
+
+class ForgotPasswordView(APIView):
+    permission_classes = (permissions.AllowAny,)
+    authentication_classes = ()
+    serializer_class = ForgotPasswordSerializer
+
+    def post(self, request):
+        serializer = ForgotPasswordSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        request_password_reset(serializer.validated_data["email"])
+
+        return Response(
+            {"detail": PASSWORD_RESET_REQUESTED_MESSAGE}, status=status.HTTP_200_OK
+        )
+
+
+class ResetPasswordView(APIView):
+    permission_classes = (permissions.AllowAny,)
+    authentication_classes = ()
+    serializer_class = ResetPasswordSerializer
+
+    def post(self, request):
+        serializer = ResetPasswordSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        try:
+            reset_password(data["uid"], data["token"], data["new_password"])
+        except DjangoValidationError as ex:
+            return Response(
+                {"detail": ex.messages[0]}, status=status.HTTP_400_BAD_REQUEST
+            )
+
+        return Response(
+            {"detail": "Password has been reset successfully."},
+            status=status.HTTP_200_OK,
         )

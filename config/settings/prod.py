@@ -1,3 +1,5 @@
+import sentry_sdk
+
 from .base import *
 from .base import env
 
@@ -27,3 +29,12 @@ SILENCED_SYSTEM_CHECKS = ["security.W021"]
 
 # Internal health checks hit Gunicorn over plain HTTP (no X-Forwarded-Proto from Nginx)
 SECURE_REDIRECT_EXEMPT = [r"^healthz/$"]
+
+# Sentry: error monitoring. Disabled when SENTRY_DSN is empty (local, CI).
+SENTRY_DSN = env("SENTRY_DSN", default="")
+if SENTRY_DSN:
+    sentry_sdk.init(
+        dsn=SENTRY_DSN,
+        environment=env("SENTRY_ENVIRONMENT", default="production"),
+        traces_sample_rate=0.1,
+    )

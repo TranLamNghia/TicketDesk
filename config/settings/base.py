@@ -147,6 +147,10 @@ SIMPLE_JWT = {
 COMPANY_EMAIL_DOMAIN = env("COMPANY_EMAIL_DOMAIN", default="rainscales.com")
 
 # Ticket creation rate limit per Requester (US06 KB4, NonFunctional_and_MoSCoW.md)
+SITE_URL = env("SITE_URL", default="http://localhost:8000")
+PASSWORD_RESET_TIMEOUT = 60 * 60  # reset links expire after 1 hour
+PASSWORD_RESET_EMAIL_LIMIT_PER_HOUR = 3
+
 TICKET_CREATE_LIMIT_PER_HOUR = 5
 TICKET_CREATE_LIMIT_PER_DAY = 20
 
@@ -163,6 +167,10 @@ CELERY_BEAT_SCHEDULE = {
     "auto-close-solved-tickets-every-15-mins": {
         "task": "apps.tickets.tasks.auto_close_solved_tickets_task",
         "schedule": crontab(minute="*/15"),
+    },
+    "flush-expired-tokens-daily": {
+        "task": "apps.users.tasks.flush_expired_tokens_task",
+        "schedule": crontab(hour=2, minute=0),
     },
 }
 

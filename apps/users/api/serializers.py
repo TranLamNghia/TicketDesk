@@ -6,7 +6,7 @@ from rest_framework import serializers
 from rest_framework.serializers import ModelSerializer, SerializerMethodField
 
 from apps.users.models import User
-from apps.users.services import is_company_email
+from apps.users.services import get_user_from_reset_link, is_company_email
 
 
 class ITSupportSerializer(ModelSerializer):
@@ -38,13 +38,11 @@ class ITSupportUpdateSerializer(ModelSerializer):
         fields = ("username",)
 
     def validate_username(self, value):
-        taken = (
-            User.objects.filter(username__iexact=value)
-            .exclude(pk=self.instance.pk)
-            .exists()
-        )
+        same_username = User.objects.filter(username__iexact=value)
+        if self.instance is not None:
+            same_username = same_username.exclude(pk=self.instance.pk)
 
-        if taken:
+        if same_username.exists():
             raise serializers.ValidationError("This username is already taken.")
 
         return value
@@ -134,5 +132,27 @@ class ChangePasswordSerializer(serializers.Serializer):
         _run_password_validators(
             attrs["new_password"], self.context["request"].user, "new_password"
         )
+
+        return attrs
+
+
+class ForgotPasswordSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+
+
+class ResetPasswordSerializer(serializers.Serializer):
+    uid = serializers.CharField()
+    token = serializers.CharField()
+    new_password = serializers.CharField(write_only=True, trim_whitespace=False)
+    new_password_confirm = serializers.CharField(write_only=True, trim_whitespace=False)
+
+    def validate(self, attrs):
+        if attrs["new_password"] != attrs["new_password_confirm"]:
+            raise serializers.ValidationError(
+                {"new_password_confirm": ["Passwords do not match."]}
+            )
+
+        user = get_user_from_reset_link(attrs["uid"], attrs["token"])
+        _run_password_validators(attrs["new_password"], user, "new_password")
 
         return attrs

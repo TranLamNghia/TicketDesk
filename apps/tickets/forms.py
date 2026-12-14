@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import cast
 
 from django import forms
 
@@ -59,7 +60,10 @@ class TicketForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         if self.instance.pk:
-            self.fields["remove_attachments"].queryset = self.instance.attachments.all()
+            remove_attachments = cast(
+                forms.ModelMultipleChoiceField, self.fields["remove_attachments"]
+            )
+            remove_attachments.queryset = self.instance.attachments.all()
 
     def clean_title(self):
         title = self.cleaned_data["title"].strip()

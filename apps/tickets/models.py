@@ -178,7 +178,7 @@ class AttachmentTicket(models.Model):
 
     @property
     def filename(self) -> str:
-        return os.path.basename(self.url.name)
+        return os.path.basename(self.url.name or "")
 
 
 class Comment(models.Model):
@@ -235,4 +235,4 @@ class AttachmentComment(models.Model):
 
     @property
     def filename(self) -> str:
-        return os.path.basename(self.url.name)
+        return os.path.basename(self.url.name or "")

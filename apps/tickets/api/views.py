@@ -429,6 +429,11 @@ class CommentViewSet(viewsets.ModelViewSet):
     http_method_names = ("get", "post", "head", "options")
 
     def get_queryset(self):
+        if getattr(
+            self, "swagger_fake_view", False
+        ):  # drf-spectacular đang sinh schema
+            return Comment.objects.none()
+
         qs = Comment.objects.select_related("author", "ticket").prefetch_related(
             "attachments"
         )

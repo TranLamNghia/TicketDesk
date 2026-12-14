@@ -9,6 +9,8 @@ from drf_spectacular.views import (
 )
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
+from apps.core.views import healthz
+
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("accounts/", include("apps.users.urls")),
@@ -26,7 +28,6 @@ urlpatterns = [
     path("api/v1/", include("apps.tickets.api.urls")),
     # IT Support list
     path("api/v1/", include("apps.users.api.urls")),
-    path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path(
         "api/docs/swagger/",
         SpectacularSwaggerView.as_view(url_name="schema"),
@@ -35,6 +36,8 @@ urlpatterns = [
     path(
         "api/docs/redoc/", SpectacularRedocView.as_view(url_name="schema"), name="redoc"
     ),
+    # Healthz connection
+    path("healthz/", healthz, name="healthz"),
 ]
 
 if settings.DEBUG:

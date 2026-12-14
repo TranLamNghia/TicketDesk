@@ -24,3 +24,6 @@ SECURE_HSTS_SECONDS = 3600
 # HSTS preload is a near-permanent browser list (needs max-age >= 1 year, apex domain only).
 # Not suitable for this project, so the check is silenced on purpose.
 SILENCED_SYSTEM_CHECKS = ["security.W021"]
+
+# Internal health checks hit Gunicorn over plain HTTP (no X-Forwarded-Proto from Nginx)
+SECURE_REDIRECT_EXEMPT = [r"^healthz/$"]

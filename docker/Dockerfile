@@ -12,7 +12,7 @@ RUN useradd --create-home app
 COPY --from=builder /app/.venv /app/.venv
 COPY . .
 ENV PATH="/app/.venv/bin:$PATH"
-RUN DJANGO_SECRET_KEY=build-only DATABASE_URL=sqlite:///tmp.db \
+RUN DJANGO_SECRET_KEY=build-only DJANGO_ALLOWED_HOSTS=build-only DATABASE_URL=sqlite:///tmp.db \
     python manage.py collectstatic --noinput --settings=config.settings.prod \
     && mkdir -p /app/media/ \
     && chown -R app:app /app/media /app/staticfiles

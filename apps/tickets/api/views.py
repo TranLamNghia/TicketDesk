@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import cast
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
@@ -432,7 +433,8 @@ class CommentViewSet(viewsets.ModelViewSet):
             "attachments"
         )
 
-        user = self.request.user
+        # IsAuthenticated guarantees a real User here, never AnonymousUser.
+        user = cast(User, self.request.user)
         if user.role == User.Role.REQUESTER:
             qs = qs.filter(ticket__created_by=user)
 
@@ -448,7 +450,7 @@ class CommentViewSet(viewsets.ModelViewSet):
         try:
             comment = create_comment(
                 ticket=data["ticket"],
-                author=self.request.user,
+                author=cast(User, self.request.user),
                 content=data["content"],
                 attachment=data.get("attachment"),
             )

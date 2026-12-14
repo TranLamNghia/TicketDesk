@@ -76,7 +76,9 @@ def request_password_reset(email: str) -> None:
     transaction.on_commit(lambda: send_password_reset_email.delay(user_id=str(user.pk)))
 
 
-def get_user_from_reset_link(uidb64: str, token: str, lock: bool = False):
+def get_user_from_reset_link(
+    uidb64: str, token: str, lock: bool = False
+) -> User | None:
     try:
         user_id = urlsafe_base64_decode(uidb64).decode()
         users = User.objects.select_for_update() if lock else User.objects

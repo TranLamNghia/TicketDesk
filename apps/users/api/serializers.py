@@ -38,13 +38,11 @@ class ITSupportUpdateSerializer(ModelSerializer):
         fields = ("username",)
 
     def validate_username(self, value):
-        taken = (
-            User.objects.filter(username__iexact=value)
-            .exclude(pk=self.instance.pk)
-            .exists()
-        )
+        same_username = User.objects.filter(username__iexact=value)
+        if self.instance is not None:
+            same_username = same_username.exclude(pk=self.instance.pk)
 
-        if taken:
+        if same_username.exists():
             raise serializers.ValidationError("This username is already taken.")
 
         return value

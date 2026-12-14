@@ -101,7 +101,7 @@ def get_overview_kpis(use_cache: bool = True):
     return kpis
 
 
-SLA_HOURS = {
+SLA_HOURS: dict[str, int] = {
     Ticket.Priority.URGENT: 8,
     Ticket.Priority.HIGH: 24,
     Ticket.Priority.MEDIUM: 48,

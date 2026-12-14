@@ -2,11 +2,17 @@ from django.conf import settings
 from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.validators import UnicodeUsernameValidator
 from django.core.exceptions import ValidationError as DjangoValidationError
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 from rest_framework.serializers import ModelSerializer, SerializerMethodField
 
 from apps.users.models import User
 from apps.users.services import get_user_from_reset_link, is_company_email
+
+
+class CurrentTicketSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    title = serializers.CharField()
 
 
 class ITSupportSerializer(ModelSerializer):
@@ -17,6 +23,7 @@ class ITSupportSerializer(ModelSerializer):
         fields = ("id", "username", "email", "is_active", "current_ticket")
         read_only_fields = fields
 
+    @extend_schema_field(CurrentTicketSerializer(allow_null=True))
     def get_current_ticket(self, obj):
         ticket_id = getattr(obj, "current_ticket_id", None)
         if ticket_id is None:

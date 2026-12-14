@@ -1,3 +1,4 @@
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 from rest_framework.serializers import (
     ModelSerializer,
@@ -126,7 +127,7 @@ class TicketListSerializer(ModelSerializer):
         )
         read_only_fields = fields
 
-    def get_status(self, obj):
+    def get_status(self, obj) -> str:
         histories = obj.status_history.all()  # Retrieve data from prefetch RAM
 
         if histories:
@@ -134,24 +135,26 @@ class TicketListSerializer(ModelSerializer):
 
         return TicketHistory.Status.NEW
 
+    @extend_schema_field(serializers.DateTimeField())
     def get_sla_due_at(self, obj):
         return serializers.DateTimeField().to_representation(get_sla_due_at(obj))
 
-    def get_is_overdue(self, obj):
+    def get_is_overdue(self, obj) -> bool:
         return is_ticket_overdue(obj, self.get_status(obj))
 
-    def get_resolved_at(self, obj):
+    @extend_schema_field(serializers.DateTimeField(allow_null=True))
+    def get_resolved_at(self, obj) -> str | None:
         # Latest SOLVED time, from the prefetched status history (no extra query)
         resolved_at = get_resolved_at(obj.status_history.all())
         if resolved_at is None:
             return None
         return serializers.DateTimeField().to_representation(resolved_at)
 
-    def get_is_resolved_late(self, obj):
+    def get_is_resolved_late(self, obj) -> bool:
         # US21 KB3: resolved after the SLA deadline
         return is_resolved_late(obj, get_resolved_at(obj.status_history.all()))
 
-    def get_has_attachment(self, obj):
+    def get_has_attachment(self, obj) -> bool:
         return obj.attachments.exists()
 
 

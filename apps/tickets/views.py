@@ -1,11 +1,11 @@
-from typing import ClassVar
+from typing import ClassVar, cast
 
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import Q
-from django.http import HttpResponse
+from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
 from django.views.generic import (
@@ -57,13 +57,21 @@ from .services import (
 
 
 class TicketQuerysetMixin:
+    request: HttpRequest
+
+    @property
+    def current_user(self) -> User:
+        # Every view using this mixin requires login, so the user is never
+        # AnonymousUser. The cast only tells mypy; nothing changes at runtime.
+        return cast(User, self.request.user)
+
     def get_queryset(self):
         qs = annotate_ticket_status(
             Ticket.objects.select_related("category", "created_by", "assignee")
         )
 
-        if self.request.user.role == User.Role.REQUESTER:
-            qs = qs.filter(created_by=self.request.user)
+        if self.current_user.role == User.Role.REQUESTER:
+            qs = qs.filter(created_by=self.current_user)
 
         return qs
 
@@ -100,7 +108,7 @@ class TicketListView(LoginRequiredMixin, TicketQuerysetMixin, ListView):
         ordering = filters.get("ordering")
         if ordering:
             return qs.order_by(ordering, "pk")
-        if self.request.user.role == User.Role.REQUESTER:
+        if self.current_user.role == User.Role.REQUESTER:
             return qs.order_by("-created_at", "pk")
         # Queue default: most severe first, then oldest (same as the API queue)
         return qs.annotate(priority_rank=PRIORITY_RANK).order_by(
@@ -129,8 +137,8 @@ class TicketListView(LoginRequiredMixin, TicketQuerysetMixin, ListView):
         )
         context["is_mine"] = False
 
-        if self.request.user.is_it_support:
-            context["workload"] = get_support_workload(self.request.user)
+        if self.current_user.is_it_support:
+            context["workload"] = get_support_workload(self.current_user)
 
         return context
 
@@ -163,7 +171,7 @@ class TicketDetailView(LoginRequiredMixin, TicketQuerysetMixin, DetailView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        ticket, user = self.object, self.request.user
+        ticket, user = self.object, self.current_user
         status = ticket.current_status
 
         context["sla"] = get_sla_badge(ticket, status)
@@ -225,7 +233,7 @@ class TicketUpdateView(LoginRequiredMixin, TicketQuerysetMixin, UpdateView):
         self.object = self.get_object()
         try:
             validate_ticket_update(
-                self.object, self.request.user, REQUESTER_EDITABLE_FIELDS
+                self.object, self.current_user, REQUESTER_EDITABLE_FIELDS
             )
         except TicketConflictError as ex:
             messages.warning(self.request, ex.messages[0])

@@ -44,9 +44,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Compute lowercase image name
+      - name: Compute image metadata
         id: meta
-        run: echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/ticketdesk" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/ticketdesk" >> "$GITHUB_OUTPUT"
+          echo "branch=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@v4
 
@@ -63,4 +66,33 @@ jobs:
           context: .
           file: docker/Dockerfile
           push: true
-          tags: ${{ steps.meta.outputs.image }}:latest
+          tags: |
+            ${{ steps.meta.outputs.image }}:latest
+            ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.branch }}
+            ${{ steps.meta.outputs.image }}:sha-${{ steps.meta.outputs.short_sha }}
+
+  deploy:
+    needs: build-and-push
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up SSH
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.VM_SSH_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H "${{ secrets.VM_HOST }}" >> ~/.ssh/known_hosts
+
+      - name: Copy compose and scripts to VM
+        run: |
+          ssh "${{ secrets.VM_USER }}@${{ secrets.VM_HOST }}" "mkdir -p /srv/ticketdesk/scripts"
+          scp docker/docker-compose.prod.yml "${{ secrets.VM_USER }}@${{ secrets.VM_HOST }}:/srv/ticketdesk/docker-compose.prod.yml"
+          scp scripts/*.sh "${{ secrets.VM_USER }}@${{ secrets.VM_HOST }}:/srv/ticketdesk/scripts/"
+
+      - name: Deploy on VM
+        run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          ssh "${{ secrets.VM_USER }}@${{ secrets.VM_HOST }}" \
+            "chmod +x /srv/ticketdesk/scripts/*.sh && IMAGE_TAG=sha-${SHORT_SHA} /srv/ticketdesk/scripts/deploy.sh"

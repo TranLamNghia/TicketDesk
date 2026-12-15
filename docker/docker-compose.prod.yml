@@ -1,0 +1,61 @@
+name: ticketdesk_prod
+
+x-app-common: &app-common
+  image: ghcr.io/tranlamnghia/ticketdesk:${IMAGE_TAG:-latest}
+  restart: unless-stopped
+  env_file: ${ENV_FILE:-.env}
+  environment:
+    DJANGO_SETTINGS_MODULE: config.settings.prod
+    CELERY_BROKER_URL: redis://redis:6379/0
+    CELERY_RESULT_BACKEND: redis://redis:6379/0
+    REDIS_CACHE_URL: redis://redis:6379/1
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_started
+
+services:
+  web:
+    <<: *app-common
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - /srv/ticketdesk/static:/app/staticfiles
+      - /srv/ticketdesk/media:/app/media
+
+  worker:
+    <<: *app-common
+    command: celery -A config worker -l info
+    volumes:
+      - /srv/ticketdesk/media:/app/media
+
+  beat:
+    <<: *app-common
+    command: celery -A config beat -l info -s /tmp/celerybeat-schedule
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}" ]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+
+volumes:
+  postgres_data:
+    name: ticketdesk_prod_postgres_data
+  redis_data:
+    name: ticketdesk_prod_redis_data

@@ -11,6 +11,12 @@ from apps.users.models import User
 from_email = getattr(settings, "DEFAULT_FROM_EMAIL", "noreply@rainscales.com")
 
 
+def short_ticket_id(ticket: Ticket) -> str:
+    # Python 3.12 folds long non-ASCII subjects containing a full UUID into a
+    # broken encoded-word, so subjects only carry the first 8 characters.
+    return str(ticket.pk)[:8]
+
+
 @shared_task(bind=True, max_retries=3, default_retry_delay=60)
 def send_ticket_notification_email(
     self, recipient_email: str, subject: str, message: str
@@ -34,7 +40,7 @@ def send_ticket_status_changed_email(self, ticket_id: str):
         current_status = get_current_status(ticket)
 
         from_email = getattr(settings, "DEFAULT_FROM_EMAIL", "noreply@rainscales.com")
-        subject = f"[TicketDesk] Ticket #{ticket.pk} vừa được cập nhật trạng thái"
+        subject = f"[TicketDesk] Ticket #{short_ticket_id(ticket)} vừa được cập nhật trạng thái"
         message = (
             f"Xin chào {ticket.created_by.username},\n\n"
             f"Ticket đã chuyển sang trạng thái {current_status}\n"
@@ -64,7 +70,9 @@ def send_ticket_assigned_email(
             return
 
         from_email = getattr(settings, "DEFAULT_FROM_EMAIL", "noreply@rainscales.com")
-        subject = f"[TicketDesk] Bạn được phân công xử lý ticket #{ticket.pk}"
+        subject = (
+            f"[TicketDesk] Bạn được phân công xử lý ticket #{short_ticket_id(ticket)}"
+        )
         message = (
             f"Xin chào {assignee.username},\n\n"
             f"Bạn vừa được phân công xử lý ticket: {ticket.title}\n"
@@ -105,7 +113,7 @@ def send_comment_notification_email(self, comment_id: str):
             return
 
         from_email = getattr(settings, "DEFAULT_FROM_EMAIL", "noreply@rainscales.com")
-        subject = f"[TicketDesk] Có phản hồi mới trên ticket #{ticket.pk}"
+        subject = f"[TicketDesk] Có phản hồi mới trên ticket #{short_ticket_id(ticket)}"
         message = (
             f"Xin chào {recipient.username},\n\n"
             f"{comment.author.username} vừa bình luận trên ticket '{ticket.title}':\n\n"

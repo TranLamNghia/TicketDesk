@@ -16,6 +16,9 @@ cd "${APP_DIR}"
 echo "==> Pulling image tag: ${IMAGE_TAG}"
 docker compose -f "${COMPOSE_FILE}" pull
 
+echo "==> Starting database and redis"
+docker compose -f "${COMPOSE_FILE}" up -d db redis
+
 echo "==> Running database migrations"
 docker compose -f "${COMPOSE_FILE}" run --rm --no-deps web python manage.py migrate --noinput
 

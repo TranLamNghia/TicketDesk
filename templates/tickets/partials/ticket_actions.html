@@ -1,0 +1,78 @@
+{% if status != 'CLOSED' and status != 'REJECTED' and status != 'CANCELLED' %}
+<section class="card stack detail-actions">
+    <h2 class="section-label">Actions</h2>
+
+    {% if is_requester %}
+        {# ---------- Requester (only their own tickets reach this page) ---------- #}
+        {% if status == 'SOLVED' %}
+            <p class="action-note">IT Support marked this ticket as solved. Is your problem fixed?</p>
+            <button type="button" class="btn btn-primary btn-block" data-open-modal="close-modal">Yes, close ticket</button>
+            {% if can_reopen %}
+                <button type="button" class="btn btn-secondary btn-block" data-open-modal="reopen-modal">No, reopen ticket</button>
+            {% else %}
+                <p class="action-note">The 48h reopen window has passed, so the ticket will close automatically. Create a new ticket if the problem comes back.</p>
+            {% endif %}
+        {% else %}
+            {% if status == 'NEW' %}
+                <p class="action-note">Waiting for an IT Support to claim this ticket. You can still edit it.</p>
+            {% elif status == 'PROCESSING' %}
+                <p class="action-note"><strong>{{ ticket.assignee.username }}</strong> is working on this ticket.</p>
+            {% elif status == 'REOPEN' %}
+                <p class="action-note">Reopened. Waiting for <strong>{{ ticket.assignee.username }}</strong> to resume it.</p>
+            {% endif %}
+            <button type="button" class="btn btn-danger btn-block" data-open-modal="cancel-modal">Cancel ticket</button>
+        {% endif %}
+
+    {% elif is_manager %}
+        {# ---------- IT Manager: may act on any ticket ---------- #}
+        {% if not ticket.assignee %}
+            {% if status == 'NEW' %}
+                <button type="button" class="btn btn-primary btn-block" data-open-modal="assign-modal">Assign to IT Support</button>
+            {% endif %}
+        {% elif status == 'PROCESSING' or status == 'REOPEN' %}
+            <button type="button" class="btn btn-secondary btn-block" data-open-modal="reassign-modal">Reassign</button>
+        {% elif status == 'SOLVED' %}
+            <p class="action-note">Waiting for the requester to confirm. It closes automatically after 48h.</p>
+        {% endif %}
+        <button type="button" class="btn btn-secondary btn-block" data-open-modal="priority-modal">Change priority</button>
+        {% if status == 'NEW' or status == 'PROCESSING' %}
+            <button type="button" class="btn btn-danger btn-block" data-open-modal="reject-modal">Reject ticket</button>
+        {% endif %}
+
+    {% else %}
+        {# ---------- IT Support ---------- #}
+        {% if not ticket.assignee %}
+            {% if status == 'NEW' %}
+                <p class="action-note">Nobody has claimed this ticket yet.</p>
+                <form method="post" action="{% url 'tickets:action' ticket.pk 'claim' %}">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-primary btn-block">Claim ticket</button>
+                </form>
+            {% endif %}
+        {% elif is_assignee %}
+            {% if status == 'PROCESSING' %}
+                <form method="post" action="{% url 'tickets:action' ticket.pk 'solve' %}">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-primary btn-block">Mark as solved</button>
+                </form>
+                <button type="button" class="btn btn-secondary btn-block" data-open-modal="reassign-modal">Reassign</button>
+                <button type="button" class="btn btn-secondary btn-block" data-open-modal="priority-modal">Change priority</button>
+                <button type="button" class="btn btn-danger btn-block" data-open-modal="reject-modal">Reject ticket</button>
+            {% elif status == 'REOPEN' %}
+                <p class="action-note">The requester reopened this ticket. Resume it when you are free (max 1 PROCESSING ticket).</p>
+                <form method="post" action="{% url 'tickets:action' ticket.pk 'resume' %}">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-primary btn-block">Resume ticket</button>
+                </form>
+                <button type="button" class="btn btn-secondary btn-block" data-open-modal="reassign-modal">Reassign</button>
+                <button type="button" class="btn btn-secondary btn-block" data-open-modal="priority-modal">Change priority</button>
+            {% elif status == 'SOLVED' %}
+                <p class="action-note">Waiting for the requester to confirm. It closes automatically after 48h.</p>
+                <button type="button" class="btn btn-secondary btn-block" data-open-modal="priority-modal">Change priority</button>
+            {% endif %}
+        {% else %}
+            <p class="action-note">Assigned to <strong>{{ ticket.assignee.username }}</strong>. Only they or an IT Manager can act on this ticket.</p>
+        {% endif %}
+    {% endif %}
+</section>
+{% endif %}

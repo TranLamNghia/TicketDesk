@@ -17,10 +17,19 @@ class UserAdmin(BaseUserAdmin):
     search_fields = ("username", "email")
     ordering = ("-created_at",)
 
-    fieldsets = BaseUserAdmin.fieldsets + (
+    fieldsets = (
+        *(BaseUserAdmin.fieldsets or ()),
         ("Delegation and Roles", {"fields": ("role",)}),
     )
 
     add_fieldsets = BaseUserAdmin.add_fieldsets + (
-        ("Delegation and Roles", {"fields": ("role",)}),
+        (
+            "Delegation and Roles",
+            {
+                "fields": (
+                    "email",
+                    "role",
+                )
+            },
+        ),
     )

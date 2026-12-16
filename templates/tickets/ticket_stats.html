@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+
+{% block title %}Analytics - TicketDesk{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">Analytics</h1>
+    {% include "tickets/partials/help_tip.html" with note="Overview of all tickets. Solved counts SOLVED and CLOSED tickets. The numbers are cached for up to 5 minutes." %}
+</div>
+
+{# Overview KPIs #}
+<div class="kpi-grid">
+    <div class="card kpi-card kpi-blue">
+        <span class="kpi-label">Total tickets</span>
+        <span class="kpi-value">{{ kpis.total_tickets|default:0 }}</span>
+    </div>
+    <div class="card kpi-card kpi-red">
+        <span class="kpi-label">Urgent tickets</span>
+        <span class="kpi-value">{{ kpis.urgent_tickets|default:0 }}</span>
+    </div>
+    <div class="card kpi-card kpi-orange">
+        <span class="kpi-label">Unassigned tickets</span>
+        <span class="kpi-value">{{ kpis.unassigned_tickets|default:0 }}</span>
+    </div>
+    <div class="card kpi-card kpi-green">
+        <span class="kpi-label">Solved tickets</span>
+        <span class="kpi-value">{{ kpis.solved_tickets|default:0 }}</span>
+    </div>
+</div>
+
+{# Tickets by status #}
+<section class="card stack">
+    <h2 class="section-label">Tickets by status</h2>
+    {% if status_stats %}
+    <div class="table-scroll">
+        <table>
+            <thead>
+                <tr>
+                    <th>Status</th>
+                    <th>Total</th>
+                    <th class="col-ratio">Ratio</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in status_stats %}
+                <tr>
+                    <td>
+                        {% if row.current_status %}
+                            <span class="badge badge-{{ row.current_status|lower }}">{{ row.current_status }}</span>
+                        {% else %}
+                            <span class="badge badge-gray">NO HISTORY</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ row.total }}</td>
+                    <td>
+                        {# width is data, so it stays inline #}
+                        <div class="ratio-bar"><span style="width: {% widthratio row.total kpis.total_tickets 100 %}%"></span></div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="empty-state">No ticket data.</p>
+    {% endif %}
+</section>
+
+{# Solved tickets per IT Support #}
+<section class="card stack">
+    <h2 class="section-label">Solved tickets per IT Support</h2>
+    {% if support_stats %}
+    <div class="table-scroll">
+        <table>
+            <thead>
+                <tr>
+                    <th>IT Support</th>
+                    <th>Solved</th>
+                    <th class="col-ratio">Ratio</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in support_stats %}
+                <tr>
+                    <td class="cell-strong">{{ row.assignee__username|default:"Unassigned" }}</td>
+                    <td>{{ row.total_solved }}</td>
+                    <td>
+                        <div class="ratio-bar green"><span style="width: {% widthratio row.total_solved kpis.solved_tickets 100 %}%"></span></div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="empty-state">No solved ticket yet.</p>
+    {% endif %}
+</section>
+{% endblock %}

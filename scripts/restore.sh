@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Restore PostgreSQL database from a custom-format (.dump) backup file.
+# Restore the PostgreSQL database from a custom-format (.dump) backup file.
 # Usage: ./scripts/restore.sh /srv/ticketdesk/backup/ticketdesk_YYYY-MM-DD.dump
+#
+# Media is restored separately (see docs/Runbook.md):
+#   tar -xzf /srv/ticketdesk/backup/media_YYYY-MM-DD.tgz -C /srv/ticketdesk
 
 if [ "$#" -lt 1 ]; then
   echo "Usage: $0 <path-to-backup.dump>" >&2
@@ -17,16 +20,31 @@ fi
 
 APP_DIR="${APP_DIR:-/srv/ticketdesk}"
 COMPOSE_FILE="${COMPOSE_FILE:-${APP_DIR}/docker-compose.prod.yml}"
+BACKUP_DIR="${BACKUP_DIR:-${APP_DIR}/backup}"
+COMPOSE=(docker compose -f "${COMPOSE_FILE}")
 
-if [ -f "${APP_DIR}/.env" ]; then
-  set -a
-  # shellcheck disable=SC1091
-  source "${APP_DIR}/.env"
-  set +a
-fi
+umask 077
+mkdir -p "${BACKUP_DIR}"
 
-echo "==> Restoring database '${POSTGRES_DB}' from ${BACKUP_FILE}"
-docker compose -f "${COMPOSE_FILE}" exec -T db \
-  pg_restore -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" --clean --if-exists < "${BACKUP_FILE}"
+# Safety net: snapshot the current database first, under a name that never
+# overwrites the daily backup being restored.
+SNAPSHOT="${BACKUP_DIR}/pre_restore_$(date +%Y-%m-%d_%H%M%S).dump"
+echo "==> Saving current database to ${SNAPSHOT}"
+"${COMPOSE[@]}" exec -T db \
+  sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > "${SNAPSHOT}"
 
-echo "==> Restore completed"
+# Stop everything that writes to the database; always start it again on exit,
+# even if the restore fails. "start" reuses the existing containers, so no
+# IMAGE_TAG is needed.
+echo "==> Stopping web, worker and beat"
+trap 'echo "==> Starting web, worker and beat"; "${COMPOSE[@]}" start web worker beat' EXIT
+"${COMPOSE[@]}" stop web worker beat
+
+# --single-transaction: any error rolls the whole restore back.
+# --no-owner/--no-acl: the dump may come from a database with other roles.
+echo "==> Restoring database from ${BACKUP_FILE}"
+"${COMPOSE[@]}" exec -T db \
+  sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner --no-acl --single-transaction' \
+  < "${BACKUP_FILE}"
+
+echo "==> Restore completed (previous data kept in ${SNAPSHOT})"

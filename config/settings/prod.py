@@ -1,4 +1,7 @@
+import logging
+
 import sentry_sdk
+from sentry_sdk.integrations.logging import LoggingIntegration
 
 from .base import *
 from .base import env
@@ -40,4 +43,13 @@ if SENTRY_DSN:
         dsn=SENTRY_DSN,
         environment=env("SENTRY_ENVIRONMENT", default="production"),
         traces_sample_rate=0.1,
+        integrations=[LoggingIntegration(event_level=logging.ERROR)],
+        data_collection={
+            "user_info": False,
+            "http_bodies": [],
+            "stack_frame_variables": {
+                "mode": "denylist",
+                "terms": ["refresh", "access"],
+            },
+        },
     )

@@ -1,6 +1,9 @@
+import os
 import uuid
+
 from django.conf import settings
 from django.db import models
+from django.db.models import Q
 
 
 class Category(models.Model):
@@ -11,6 +14,7 @@ class Category(models.Model):
         db_table = "categories"
         verbose_name = "Category"
         verbose_name_plural = "Categories"
+        ordering = ("name",)
 
     def __str__(self) -> str:
         return self.name
@@ -59,7 +63,21 @@ class Ticket(models.Model):
         db_table = "tickets"
         verbose_name = "Ticket"
         verbose_name_plural = "Tickets"
-        ordering = ["-created_at"]
+        ordering = ("created_at",)
+
+        indexes = (
+            models.Index(fields=["created_at"], name="ticket_created_at_idx"),
+            models.Index(
+                fields=["priority", "created_at"], name="ticket_priority_created_idx"
+            ),
+        )
+
+        constraints = (
+            models.CheckConstraint(
+                condition=~Q(title=""),
+                name="ticket_title_not_empty",
+            ),
+        )
 
     def __str__(self) -> str:
         return f"[{self.get_priority_display()}] {self.title}"
@@ -72,7 +90,8 @@ class TicketHistory(models.Model):
         SOLVED = "SOLVED", "Solved"
         CLOSED = "CLOSED", "Closed"
         REOPEN = "REOPEN", "Reopen"
-        REJECT = "REJECT", "Reject"
+        REJECTED = "REJECTED", "Rejected"
+        CANCELLED = "CANCELLED", "Cancelled"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     ticket = models.ForeignKey(
@@ -93,7 +112,7 @@ class TicketHistory(models.Model):
         db_table = "ticket_history"
         verbose_name = "Ticket History"
         verbose_name_plural = "Ticket Histories"
-        ordering = ["-update_status_at"]
+        ordering = ("-update_status_at",)
 
     def __str__(self) -> str:
         return f"{self.ticket.title} -> {self.get_status_display()}"
@@ -126,7 +145,7 @@ class AssignmentHistory(models.Model):
         db_table = "assignment_history"
         verbose_name = "Assignment History"
         verbose_name_plural = "Assignment Histories"
-        ordering = ["-assigned_at"]
+        ordering = ("-assigned_at",)
 
     def __str__(self) -> str:
         return f"{self.ticket.title}: {self.sent_by} -> {self.received_by}"
@@ -157,6 +176,10 @@ class AttachmentTicket(models.Model):
     def __str__(self) -> str:
         return f"Attachment of Ticket: {self.ticket.title}"
 
+    @property
+    def filename(self) -> str:
+        return os.path.basename(self.url.name or "")
+
 
 class Comment(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -179,7 +202,7 @@ class Comment(models.Model):
         db_table = "comments"
         verbose_name = "Comment"
         verbose_name_plural = "Comments"
-        ordering = ["comment_at"]
+        ordering = ("comment_at",)
 
     def __str__(self) -> str:
         return f"Comment by {self.author} on {self.ticket.title}"
@@ -209,3 +232,7 @@ class AttachmentComment(models.Model):
 
     def __str__(self) -> str:
         return f"Attachment of Comment: {self.comment.id}"
+
+    @property
+    def filename(self) -> str:
+        return os.path.basename(self.url.name or "")

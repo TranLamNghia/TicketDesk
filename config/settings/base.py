@@ -1,5 +1,8 @@
+from datetime import timedelta
 from pathlib import Path
+
 import environ
+from celery.schedules import crontab
 
 # Root: /TTTN/ticketdesk/ (parent 3 level)
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
@@ -18,10 +21,14 @@ DJANGO_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "django.contrib.postgres",
 ]
 
 THIRD_PARTY_APPS = [
     "rest_framework",
+    "django_filters",
+    "drf_spectacular",
+    "rest_framework_simplejwt.token_blacklist",
 ]
 
 LOCAL_APPS = [
@@ -61,6 +68,34 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "config.wsgi.application"
 
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework_simplejwt.authentication.JWTAuthentication",
+        "rest_framework.authentication.SessionAuthentication",
+    ],
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "DEFAULT_FILTER_BACKENDS": [
+        "django_filters.rest_framework.DjangoFilterBackend",
+        "rest_framework.filters.SearchFilter",
+        "rest_framework.filters.OrderingFilter",
+    ],
+    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
+    "PAGE_SIZE": 20,
+    "DEFAULT_RENDERER_CLASSES": [
+        "rest_framework.renderers.JSONRenderer",
+        "rest_framework.renderers.BrowsableAPIRenderer",
+    ],
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+}
+
+SPECTACULAR_SETTINGS = {
+    "TITLE": "TicketDesk REST API",
+    "DESCRIPTION": "TicketDesk API DOCS",
+    "VERSION": "1.0.0",
+    "SERVE_INCLUDE_SCHEMA": False,
+    "COMPONENT_SPLIT_REQUEST": True,
+}
+
 # Custom User Model
 AUTH_USER_MODEL = "users.User"
 
@@ -71,6 +106,7 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+    {"NAME": "apps.users.validators.LetterAndDigitPasswordValidator"},
 ]
 
 # Language and Time Zone
@@ -98,3 +134,52 @@ DATABASES = {
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "tickets:list"
 LOGOUT_REDIRECT_URL = "tickets:list"
+
+# Simple JWT Config
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=60),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
+    "ROTATE_REFRESH_TOKENS": True,
+    "BLACKLIST_AFTER_ROTATION": True,
+    "AUTH_HEADER_TYPES": ("Bearer",),
+}
+
+COMPANY_EMAIL_DOMAIN = env("COMPANY_EMAIL_DOMAIN", default="rainscales.com")
+
+# Ticket creation rate limit per Requester (US06 KB4, NonFunctional_and_MoSCoW.md)
+SITE_URL = env("SITE_URL", default="http://localhost:8000")
+PASSWORD_RESET_TIMEOUT = 60 * 60  # reset links expire after 1 hour
+PASSWORD_RESET_EMAIL_LIMIT_PER_HOUR = 3
+
+TICKET_CREATE_LIMIT_PER_HOUR = 5
+TICKET_CREATE_LIMIT_PER_DAY = 20
+
+# Celery Configuration
+CELERY_BROKER_URL = env("CELERY_BROKER_URL", default="redis://localhost:6379/0")
+CELERY_RESULT_BACKEND = env("CELERY_RESULT_BACKEND", default="redis://localhost:6379/0")
+CELERY_TIMEZONE = TIME_ZONE
+CELERY_TASK_TRACK_STARTED = True
+CELERY_TASK_TIME_LIMIT = 30 * 60  # 30 minutes
+CELERY_ACCEPT_CONTENT = ["json"]
+CELERY_TASK_SERIALIZER = "json"
+CELERY_RESULT_SERIALIZER = "json"
+CELERY_BEAT_SCHEDULE = {
+    "auto-close-solved-tickets-every-15-mins": {
+        "task": "apps.tickets.tasks.auto_close_solved_tickets_task",
+        "schedule": crontab(minute="*/15"),
+    },
+    "flush-expired-tokens-daily": {
+        "task": "apps.users.tasks.flush_expired_tokens_task",
+        "schedule": crontab(hour=2, minute=0),
+    },
+}
+
+# Cache Configuration with Redis
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.redis.RedisCache",
+        "LOCATION": env("REDIS_CACHE_URL", default="redis://localhost:6379/1"),
+        "KEY_PREFIX": "ticketdesk",
+        "TIMEOUT": 300,  # 5 phút
+    }
+}

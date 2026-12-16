@@ -427,3 +427,14 @@ FodyWeavers.xsd
 
 # Official VS Code C# Dev Kit Extension exclusion
 #*.lscache
+
+
+# Media local file
+/media/
+
+# SQLite
+db.sqlite*
+
+# venv
+.venv/
+

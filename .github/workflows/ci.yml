@@ -68,14 +68,17 @@ jobs:
           file: docker/Dockerfile
           push: true
           tags: |
-            ${{ steps.meta.outputs.image }}:latest
             ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.branch }}
             ${{ steps.meta.outputs.image }}:sha-${{ steps.meta.outputs.short_sha }}
+            ${{ github.ref == 'refs/heads/main' && format('{0}:latest', steps.meta.outputs.image) || '' }}
 
   deploy:
     needs: build-and-push
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v7
 
@@ -96,4 +99,4 @@ jobs:
         run: |
           SHORT_SHA="${GITHUB_SHA::7}"
           ssh "${{ secrets.VM_USER }}@${{ secrets.VM_HOST }}" \
-            "chmod +x /srv/ticketdesk/scripts/*.sh && IMAGE_TAG=sha-${SHORT_SHA} /srv/ticketdesk/scripts/deploy.sh"
+            "chmod +x /srv/ticketdesk/scripts/*.sh && IMAGE_TAG=sha-${SHORT_SHA} HEALTHCHECK_URL=${{ vars.HEALTHCHECK_URL }} /srv/ticketdesk/scripts/deploy.sh"

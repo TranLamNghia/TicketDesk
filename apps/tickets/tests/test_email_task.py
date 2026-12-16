@@ -1,3 +1,5 @@
+from email import message_from_bytes, policy
+
 import pytest
 from django.core import mail
 
@@ -28,6 +30,10 @@ def test_claim_ticket_sends_status_notification_email():
     assert requester.email in sent_email.to
     assert "Ticket #" in sent_email.subject
     assert "PROCESSING" in sent_email.body
+    assert f"Ticket #{str(ticket.pk)[:8]} " in sent_email.subject
+    raw_email = sent_email.message().as_bytes()
+    parsed = message_from_bytes(raw_email, policy=policy.default)
+    assert parsed["Subject"] == sent_email.subject
 
 
 @pytest.mark.django_db(transaction=True)
@@ -43,6 +49,9 @@ def test_assign_ticket_sends_assigned_notification_email():
     sent_email = mail.outbox[-1]
     assert support.email in sent_email.to
     assert "Bạn được phân công xử lý ticket" in sent_email.subject
+    raw_email = sent_email.message().as_bytes()
+    parsed = message_from_bytes(raw_email, policy=policy.default)
+    assert parsed["Subject"] == sent_email.subject
 
 
 @pytest.mark.django_db(transaction=True)
@@ -60,3 +69,6 @@ def test_create_comment_sends_email_to_counterpart():
     sent_email = mail.outbox[-1]
     assert support.email in sent_email.to
     assert "Có phản hồi mới" in sent_email.subject
+    raw_email = sent_email.message().as_bytes()
+    parsed = message_from_bytes(raw_email, policy=policy.default)
+    assert parsed["Subject"] == sent_email.subject

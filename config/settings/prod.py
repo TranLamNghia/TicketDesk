@@ -4,9 +4,14 @@ import sentry_sdk
 from sentry_sdk.integrations.logging import LoggingIntegration
 
 from .base import *
-from .base import env
+from .base import MIDDLEWARE, env
 
 DEBUG = False
+MIDDLEWARE = [
+    MIDDLEWARE[0],
+    "whitenoise.middleware.WhiteNoiseMiddleware",
+    *MIDDLEWARE[1:],
+]
 
 # Production security hardening
 SECURE_BROWSER_XSS_FILTER = True
@@ -23,9 +28,9 @@ DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="noreply@ticketdesk.local
 ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS")
 CSRF_TRUSTED_ORIGINS = env.list("DJANGO_CSRF_TRUSTED_ORIGINS", default=[])
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
-SECURE_SSL_REDIRECT = True
-SESSION_COOKIE_SECURE = True
-CSRF_COOKIE_SECURE = True
+SECURE_SSL_REDIRECT = env.bool("DJANGO_SECURE_SSL_REDIRECT", default=True)
+SESSION_COOKIE_SECURE = env.bool("DJANGO_SECURE_COOKIES", default=True)
+CSRF_COOKIE_SECURE = env.bool("DJANGO_SECURE_COOKIES", default=True)
 SECURE_HSTS_INCLUDE_SUBDOMAINS = True
 SECURE_HSTS_SECONDS = 3600
 
@@ -35,6 +40,9 @@ SILENCED_SYSTEM_CHECKS = ["security.W021"]
 
 # Internal health checks hit Gunicorn over plain HTTP (no X-Forwarded-Proto from Nginx)
 SECURE_REDIRECT_EXEMPT = [r"^healthz/$"]
+
+# Nginx serves /media/attachments/ in production. The local Docker stack has no
+SERVE_MEDIA = env.bool("DJANGO_SERVE_MEDIA", default=False)
 
 # Sentry: error monitoring. Disabled when SENTRY_DSN is empty (local, CI).
 SENTRY_DSN = env("SENTRY_DSN", default="")

@@ -1,3 +1,5 @@
+import logging
+
 from celery import shared_task
 from django.conf import settings
 from django.core.mail import send_mail
@@ -9,6 +11,17 @@ from apps.tickets.selectors import (
 from apps.users.models import User
 
 from_email = getattr(settings, "DEFAULT_FROM_EMAIL", "noreply@rainscales.com")
+
+logger = logging.getLogger(__name__)
+
+
+def log_skipped_email(kind: str, ticket: Ticket, recipient: User | None) -> None:
+    reason = (
+        "no recipient" if recipient is None else f"{recipient.username} has no email"
+    )
+    logger.info(
+        "Skipped %s email for ticket #%s: %s", kind, short_ticket_id(ticket), reason
+    )
 
 
 def short_ticket_id(ticket: Ticket) -> str:
@@ -34,22 +47,70 @@ def send_ticket_notification_email(
 
 
 @shared_task(bind=True, max_retries=3, default_retry_delay=60)
-def send_ticket_status_changed_email(self, ticket_id: str):
+def send_ticket_status_changed_email(
+    self,
+    ticket_id: str,
+    notify_assignee: bool = False,
+    reason: str = "",
+    status: str = "",
+):
     try:
-        ticket = Ticket.objects.select_related("created_by").get(pk=ticket_id)
-        current_status = get_current_status(ticket)
+        ticket = Ticket.objects.select_related("created_by", "assignee").get(
+            pk=ticket_id
+        )
+        recipient = ticket.assignee if notify_assignee else ticket.created_by
+
+        if not recipient or not recipient.email:
+            log_skipped_email("status", ticket, recipient)
+            return
+
+        current_status = status or get_current_status(ticket)
 
         from_email = getattr(settings, "DEFAULT_FROM_EMAIL", "noreply@rainscales.com")
         subject = f"[TicketDesk] Ticket #{short_ticket_id(ticket)} vừa được cập nhật trạng thái"
         message = (
-            f"Xin chào {ticket.created_by.username},\n\n"
-            f"Ticket đã chuyển sang trạng thái {current_status}\n"
+            f"Xin chào {recipient.username},\n\n"
+            f"Ticket '{ticket.title}' đã chuyển sang trạng thái {current_status}\n"
+        )
+
+        if reason:
+            message += f"Lý do: {reason}\n"
+        send_mail(
+            subject=subject,
+            message=message,
+            from_email=from_email,
+            recipient_list=[recipient.email],
+        )
+
+    except Ticket.DoesNotExist:
+        return
+    except Exception as exc:  # noqa: BLE001
+        raise self.retry(exc=exc)
+
+
+@shared_task(bind=True, max_retries=3, default_retry_delay=60)
+def send_ticket_created_email(self, ticket_id: str):
+    try:
+        ticket = Ticket.objects.select_related("created_by").get(pk=ticket_id)
+        requester = ticket.created_by
+
+        if not requester.email:
+            log_skipped_email("created", ticket, requester)
+            return
+
+        from_email = getattr(settings, "DEFAULT_FROM_EMAIL", "noreply@rainscales.com")
+        subject = f"[TicketDesk] Đã tiếp nhận ticket #{short_ticket_id(ticket)}"
+        message = (
+            f"Xin chào {requester.username},\n\n"
+            f"Ticket '{ticket.title}' của bạn đã được gửi tới bộ phận IT.\n"
+            f"Độ ưu tiên: {ticket.priority}\n"
+            f"Trạng thái: NEW, đang chờ IT Support tiếp nhận.\n"
         )
         send_mail(
             subject=subject,
             message=message,
             from_email=from_email,
-            recipient_list=[ticket.created_by.email],
+            recipient_list=[requester.email],
         )
 
     except Ticket.DoesNotExist:
@@ -67,6 +128,7 @@ def send_ticket_assigned_email(
         assignee = User.objects.get(pk=assignee_id)
 
         if not assignee.email:
+            log_skipped_email("assigned", ticket, assignee)
             return
 
         from_email = getattr(settings, "DEFAULT_FROM_EMAIL", "noreply@rainscales.com")
@@ -110,6 +172,7 @@ def send_comment_notification_email(self, comment_id: str):
             recipient = ticket.created_by
 
         if not recipient or not recipient.email:
+            log_skipped_email("comment", ticket, recipient)
             return
 
         from_email = getattr(settings, "DEFAULT_FROM_EMAIL", "noreply@rainscales.com")

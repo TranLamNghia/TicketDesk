@@ -1,10 +1,11 @@
 from typing import ClassVar, cast
 
+from celery.exceptions import TimeoutError as CeleryTimeoutError
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.core.cache import cache
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.db.models import Q
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
@@ -33,18 +34,20 @@ from apps.tickets.services import (
     resume_ticket,
     solve_ticket,
 )
+from apps.tickets.tasks import EXPORT_WAIT_SECONDS, wait_for_ticket_export
 from apps.users.models import User
 from apps.users.selectors import get_it_supports
 
 from .selectors import (
-    PRIORITY_RANK,
     annotate_ticket_status,
     count_solved_ticket_per_IT_Support,
     count_ticket_by_status,
+    filter_ticket_list,
     get_overview_kpis,
     get_sla_badge,
     get_support_workload,
     is_solved_window_expired,
+    order_ticket_queue,
 )
 from .services import (
     REQUESTER_EDITABLE_FIELDS,
@@ -90,30 +93,13 @@ class TicketListView(LoginRequiredMixin, TicketQuerysetMixin, ListView):
     def get_queryset(self):
         self.filter_form = TicketFilterForm(self.request.GET)
         filters = self.filter_form.filters()
-        qs = super().get_queryset()
+        qs = filter_ticket_list(super().get_queryset(), filters)
 
-        if "q" in filters:
-            qs = qs.filter(
-                Q(title__icontains=filters["q"])
-                | Q(description__icontains=filters["q"])
-            )
-        if "status" in filters:
-            qs = qs.filter(current_status=filters["status"])
-        if "priority" in filters:
-            qs = qs.filter(priority=filters["priority"])
-        if "category" in filters:
-            qs = qs.filter(category=filters["category"])
-
-        # "pk" keeps the order stable between pages when created_at is equal.
         ordering = filters.get("ordering")
-        if ordering:
-            return qs.order_by(ordering, "pk")
-        if self.current_user.role == User.Role.REQUESTER:
+        if not ordering and self.current_user.role == User.Role.REQUESTER:
             return qs.order_by("-created_at", "pk")
         # Queue default: most severe first, then oldest (same as the API queue)
-        return qs.annotate(priority_rank=PRIORITY_RANK).order_by(
-            "-priority_rank", "created_at", "pk"
-        )
+        return order_ticket_queue(qs, ordering)
 
     def paginate_queryset(self, queryset, page_size):
         paginator = self.get_paginator(queryset, page_size)
@@ -372,6 +358,39 @@ class TicketStatsView(LoginRequiredMixin, TemplateView):
         context["support_stats"] = count_solved_ticket_per_IT_Support()
 
         return context
+
+
+class TicketExportView(LoginRequiredMixin, View):
+    CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+    def get(self, request, *args, **kwargs):
+        user = cast(User, request.user)
+        if not (user.is_superuser or user.is_it_support or user.is_it_manager):
+            raise PermissionDenied
+
+        lock_key = f"ticket-export:{user.pk}"
+        if not cache.add(lock_key, True, timeout=EXPORT_WAIT_SECONDS + 30):
+            return HttpResponse(
+                "An export is already running. Please wait for it to finish.",
+                status=429,
+                content_type="text/plain; charset=utf-8",
+            )
+        try:
+            filename, content = wait_for_ticket_export(
+                filters=request.GET.dict(), notify=False
+            )
+        except CeleryTimeoutError:
+            return HttpResponse(
+                "The export took too long. Narrow the filters and try again.",
+                status=503,
+                content_type="text/plain; charset=utf-8",
+            )
+        finally:
+            cache.delete(lock_key)
+
+        response = HttpResponse(content, content_type=self.CONTENT_TYPE)
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+        return response
 
 
 class CommentCreateView(LoginRequiredMixin, View):

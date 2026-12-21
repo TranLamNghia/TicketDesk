@@ -605,7 +605,9 @@ def export_tickets_to_excel(
         cell.alignment = Alignment(horizontal="center", vertical="center")
 
     for ticket in tickets_queryset:
-        current_status = get_current_status(ticket)
+        current_status = getattr(ticket, "current_status", None) or get_current_status(
+            ticket
+        )
         ws.append(
             [
                 str(ticket.pk),

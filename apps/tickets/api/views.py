@@ -1,9 +1,8 @@
-from pathlib import Path
 from typing import cast
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
-from django.http import FileResponse, Http404
+from django.http import HttpResponse
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import filters, permissions, status, viewsets
 from rest_framework.decorators import action
@@ -54,7 +53,7 @@ from apps.tickets.services import (
     solve_ticket,
     validate_ticket_update,
 )
-from apps.tickets.tasks import export_tickets_excel_task
+from apps.tickets.tasks import wait_for_ticket_export
 from apps.users.models import User
 
 
@@ -408,18 +407,14 @@ class TicketViewSet(viewsets.ModelViewSet):
         permission_classes=[IsSupportOrManager],
     )
     def export_excel(self, request):
-        task = export_tickets_excel_task.delay(user_id=str(request.user.pk))
+        filename, content = wait_for_ticket_export(user_id=str(request.user.pk))
 
-        file_path = Path(task.get(timeout=30))
-        if not file_path.exists():
-            raise Http404("File báo cáo không tồn tại.")
-
-        return FileResponse(
-            open(file_path, "rb"),
-            as_attachment=True,
-            filename=file_path.name,
+        response = HttpResponse(
+            content,
             content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         )
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+        return response
 
 
 class CommentViewSet(viewsets.ModelViewSet):

@@ -88,7 +88,10 @@ Secrets/Variables trên GitHub: `VM_HOST`, `VM_USER`, `VM_SSH_KEY` (secret), `HE
 IMAGE_TAG=sha-xxxxxxx HEALTHCHECK_URL=https://ticketdesk-tlnghia.duckdns.org/healthz/ ./scripts/deploy.sh
 ```
 
-`deploy.sh`: pull image → bật `db`, `redis` → `migrate` → `collectstatic` → `up -d` → `curl /healthz/`.
+`deploy.sh`: pull image → bật `db`, `redis` (chờ `db` healthy) → `backup.sh` → `migrate` → `collectstatic` → `up -d`
+→ chờ `/healthz/` trả ok (thử lại mỗi 5 s, tối đa khoảng 1 phút).
+- Backup lỗi thì deploy dừng trước `migrate`, bản cũ vẫn chạy. Chỉ khi backup không thể chạy (ví dụ hết ổ đĩa,
+  mục 8.3) mới bỏ qua: `SKIP_BACKUP=1 IMAGE_TAG=... ./scripts/deploy.sh`.
 Lấy mã commit: `git rev-parse --short=7 HEAD` trên `main`, hoặc tab Actions / GHCR Packages.
 
 ### 3.3. Kiểm tra sau deploy
@@ -136,7 +139,7 @@ Giờ trong log container là **UTC**; giờ VM là **UTC+7**.
 |---|---|---|
 | Sentry (`SENTRY_DSN`, `SENTRY_ENVIRONMENT=production`) | Exception chưa bắt, Celery task lỗi, mọi `logger.error()` | Email khi có issue mới |
 | UptimeRobot | Site không trả lời / trả 5xx (VM chết, Nginx chết, DB chết) | Email DOWN / UP |
-| `/healthz/` | Django chạy và DB trả lời `SELECT 1` | Dùng bởi `deploy.sh` và UptimeRobot |
+| `/healthz/` | Django chạy và DB trả lời `SELECT 1` | Dùng bởi `deploy.sh`, `restore.sh` và UptimeRobot |
 
 - sentry-sdk 3.x **không** tự biến `logger.error()` thành issue: `prod.py` phải có
   `LoggingIntegration(event_level=logging.ERROR)`.
@@ -158,18 +161,19 @@ Giờ trong log container là **UTC**; giờ VM là **UTC+7**.
   0 3 * * * /srv/ticketdesk/scripts/backup.sh >> /srv/ticketdesk/backup/backup.log 2>&1
   ```
 - **Thủ công:** `./scripts/backup.sh`
-- Kết quả: `backup/ticketdesk_YYYY-MM-DD.dump` (pg_dump `-Fc`) + `backup/media_YYYY-MM-DD.tgz`, quyền `600`, giữ 14 ngày.
-- Tên file chỉ có ngày: chạy lại trong cùng ngày sẽ **ghi đè** bản 03:00. Khi nghi ngờ dữ liệu đã hỏng, **đừng chạy backup** trước khi điều tra.
+- **Mỗi lần deploy:** `deploy.sh` gọi `backup.sh` ngay trước `migrate` (mục 3.2).
+- Kết quả: `backup/ticketdesk_YYYY-MM-DD_HHMMSS.dump` (pg_dump `-Fc`) + `backup/media_YYYY-MM-DD_HHMMSS.tgz`, quyền `600`, giữ 14 ngày.
+- Tên file có giờ nên các lần backup trong cùng ngày (03:00, deploy, chạy tay) không ghi đè nhau.
 - Kiểm tra một file dump còn đọc được:
   ```bash
-  $C exec -T db pg_restore --list < backup/ticketdesk_YYYY-MM-DD.dump | head -5
+  $C exec -T db pg_restore --list < backup/ticketdesk_YYYY-MM-DD_HHMMSS.dump | head -5
   ```
 
 ### 7.2. Bản sao ngoài VM (chạy trên máy người vận hành, không phải VM)
 
 ```bash
 mkdir -p ~/ticketdesk_backups && chmod 700 ~/ticketdesk_backups
-scp -i ~/.ssh/ticketdesk_deploy "deploy@<VM_IP>:/srv/ticketdesk/backup/*_YYYY-MM-DD.*" ~/ticketdesk_backups/
+scp -i ~/.ssh/ticketdesk_deploy "deploy@<VM_IP>:/srv/ticketdesk/backup/*_YYYY-MM-DD_*" ~/ticketdesk_backups/
 ```
 
 Khóa riêng SSH chỉ nằm trên máy người vận hành; **không** chép khóa riêng lên VM.
@@ -178,26 +182,26 @@ Khóa riêng SSH chỉ nằm trên máy người vận hành; **không** chép k
 
 ```bash
 ls -lht backup/
-./scripts/restore.sh backup/ticketdesk_YYYY-MM-DD.dump
+./scripts/restore.sh backup/ticketdesk_YYYY-MM-DD_HHMMSS.dump
 # hoặc bản mới nhất:
 ./scripts/restore.sh "$(ls -t backup/ticketdesk_*.dump | head -1)"
-until curl -fsS https://ticketdesk-tlnghia.duckdns.org/healthz/; do sleep 2; done; echo
 ```
 
 `restore.sh` tự động:
 1. Lưu DB hiện tại vào `backup/pre_restore_<ngày_giờ>.dump` (lưới an toàn).
 2. Dừng `web`, `worker`, `beat` (luôn bật lại khi script kết thúc, kể cả khi lỗi).
 3. `pg_restore --clean --if-exists --no-owner --no-acl --single-transaction` → lỗi ở đâu cũng rollback toàn bộ.
+4. Bật lại `web`, `worker`, `beat` rồi chờ `/healthz/` trả ok (tối đa khoảng 1 phút) mới báo hoàn tất.
 
-- `502 Bad Gateway` ngay sau khi restore/deploy là bình thường (Gunicorn đang khởi động) → đợi vài giây.
+- `502 Bad Gateway` trong lúc script đang chờ `/healthz/` là bình thường (Gunicorn đang khởi động).
 - Khôi phục nhầm → chạy lại `restore.sh` với file `pre_restore_*.dump` mới nhất.
 - Khôi phục là quyết định của **người vận hành**, không tự động hóa: mọi dữ liệu sau thời điểm backup sẽ mất.
 
 ### 7.4. Khôi phục file đính kèm (khi mất `media/`)
 
 ```bash
-tar -tzf backup/media_YYYY-MM-DD.tgz | head
-tar -xzf backup/media_YYYY-MM-DD.tgz -C /srv/ticketdesk
+tar -tzf backup/media_YYYY-MM-DD_HHMMSS.tgz | head
+tar -xzf backup/media_YYYY-MM-DD_HHMMSS.tgz -C /srv/ticketdesk
 sudo chown -R 1000:1000 /srv/ticketdesk/media
 ```
 
@@ -206,6 +210,7 @@ sudo chown -R 1000:1000 /srv/ticketdesk/media
 | Ngày | Kịch bản | Kết quả | Thời gian |
 |---|---|---|---|
 | 2026-12-16 | backup → xóa vài ticket qua admin → `restore.sh` | Số ticket trở về như trước khi xóa; `/healthz/` ok | `restore.sh`: **5,5 s** (`real 0m5.514s`) + vài giây Gunicorn khởi động |
+| 2026-12-21 | `restore.sh` bản mới (có chờ `/healthz/`) từ bản backup vừa tạo khi deploy | Số ticket **10005** → **10005**; script tự chờ đến khi `/healthz/` ok (2 lần thử lỗi lúc Gunicorn đang khởi động) | **27 s** (`real 0m26.998s`), đã gồm thời gian Gunicorn khởi động |
 
 Số liệu đếm (`select count(*) from tickets`): **10005** → xóa 3 ticket → **10002** → khôi phục → **10005**.
 
@@ -233,6 +238,10 @@ docker image prune -a --filter "until=336h"   # xóa image không dùng > 14 ng�
 sudo journalctl --vacuum-size=200M
 ```
 - Giữ lại ít nhất 2–3 image `sha-` gần nhất để còn rollback.
+- `backup.sh` kiểm tra chỗ trống trước khi ghi: còn dưới 1 GB (`MIN_FREE_MB`) thì dừng với
+  `Error: only … MB free`, không ghi gì (để `pg_dump` không làm đầy ổ đang chứa database). Lỗi này xuất hiện
+  ở cron 03:00 (`backup/backup.log`) và ở job `deploy` (deploy dừng trước `migrate`).
+- Xử lý: giải phóng chỗ bằng các lệnh trên rồi chạy lại; chỉ dùng `SKIP_BACKUP=1` khi buộc phải deploy bản sửa ngay.
 - **Không** dùng `docker volume prune` / `docker compose down -v`: xóa luôn dữ liệu PostgreSQL.
 
 ### 8.4. Redis chết (Trên lý thuyết, chưa xử lý thật)
@@ -247,6 +256,8 @@ Redis chỉ chứa hàng đợi và cache: mất dữ liệu Redis không mất 
 ### 8.5. Migration lỗi khi deploy (Trên lý thuyết, chưa xử lý thật)
 - `deploy.sh` dừng ở bước `migrate` (`set -e`) **trước** khi khởi động lại service → bản cũ vẫn đang chạy.
 - PostgreSQL chạy mỗi migration trong một transaction → migration lỗi không để lại nửa chừng.
+- Migration chạy xong nhưng làm sai dữ liệu → khôi phục từ bản `deploy.sh` vừa tạo ngay trước `migrate`
+  (file `ticketdesk_*.dump` mới nhất có giờ trùng lần deploy, mục 7.3).
 - Xử lý: đọc lỗi trong log job `deploy`, sửa migration, merge bản sửa. Không sửa tay schema trên production.
 - Xóa/đổi tên cột đang dùng → **hai lần deploy**: lần 1 bỏ mọi chỗ code dùng cột, lần 2 mới xóa cột.
 - CI có bước `makemigrations --check --dry-run`: quên tạo migration sẽ bị chặn trước khi build image.
@@ -273,7 +284,8 @@ systemctl list-timers | grep certbot
 |---|---|
 | `Permission denied (publickey)` / `invalid format` | `VM_SSH_KEY` dán thiếu hoặc nhầm khóa `.pub` |
 | `connect ... timed out` | `VM_HOST` sai hoặc firewall chặn cổng 22 |
-| `curl: (22) ... 502` | Container chưa sẵn sàng / lỗi khởi động → xem `$C logs web` trên VM |
+| `curl: (22) ... 502` | Sau khoảng 1 phút chờ `/healthz/` mà web vẫn chưa lên → lỗi khởi động, xem `$C logs web` trên VM |
+| `==> Backing up before migrations` rồi lỗi | `backup.sh` lỗi, ví dụ `Error: only … MB free` (mục 8.3) → deploy dừng, bản cũ vẫn chạy |
 
 ---
 

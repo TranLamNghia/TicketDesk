@@ -9,6 +9,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from apps.notifications.tasks import (
     send_comment_notification_email,
     send_ticket_assigned_email,
+    send_ticket_created_email,
     send_ticket_status_changed_email,
 )
 from apps.tickets.models import (
@@ -63,6 +64,14 @@ def _set_status(ticket: Ticket, status: str) -> TicketHistory:
     return TicketHistory.objects.create(ticket=ticket, status=status)
 
 
+def open_new_ticket(ticket: Ticket) -> TicketHistory:
+    history = _set_status(ticket, TicketHistory.Status.NEW)
+    transaction.on_commit(
+        lambda: send_ticket_created_email.delay(ticket_id=str(ticket.pk))
+    )
+    return history
+
+
 def _ensure_active_support(user: User, message: str) -> None:
     if user is None or not user.is_active or user.role != User.Role.IT_SUPPORT:
         raise ValidationError(message)
@@ -96,7 +105,9 @@ def claim_ticket(ticket_id, support_user: User) -> Ticket:
     _set_status(ticket, TicketHistory.Status.PROCESSING)
 
     transaction.on_commit(
-        lambda: send_ticket_status_changed_email.delay(ticket_id=str(ticket.pk))
+        lambda: send_ticket_status_changed_email.delay(
+            ticket_id=str(ticket.pk), status=TicketHistory.Status.PROCESSING
+        )
     )
 
     return ticket
@@ -240,7 +251,9 @@ def solve_ticket(ticket_id, support_user: User) -> Ticket:
     _set_status(ticket, TicketHistory.Status.SOLVED)
 
     transaction.on_commit(
-        lambda: send_ticket_status_changed_email.delay(ticket_id=str(ticket.pk))
+        lambda: send_ticket_status_changed_email.delay(
+            ticket_id=str(ticket.pk), status=TicketHistory.Status.SOLVED
+        )
     )
 
     return ticket
@@ -276,7 +289,11 @@ def reject_ticket(ticket_id, support_user: User, reason: str) -> Ticket:
     _set_status(ticket, TicketHistory.Status.REJECTED)
 
     transaction.on_commit(
-        lambda: send_ticket_status_changed_email.delay(ticket_id=str(ticket.pk))
+        lambda: send_ticket_status_changed_email.delay(
+            ticket_id=str(ticket.pk),
+            status=TicketHistory.Status.REJECTED,
+            reason=reason.strip(),
+        )
     )
 
     return ticket
@@ -301,7 +318,11 @@ def close_ticket(ticket_id, requester_user: User) -> Ticket:
     _set_status(ticket, TicketHistory.Status.CLOSED)
 
     transaction.on_commit(
-        lambda: send_ticket_status_changed_email.delay(ticket_id=str(ticket.pk))
+        lambda: send_ticket_status_changed_email.delay(
+            ticket_id=str(ticket.pk),
+            status=TicketHistory.Status.CLOSED,
+            notify_assignee=True,
+        )
     )
 
     return ticket
@@ -358,7 +379,12 @@ def reopen_ticket(ticket_id, requester_user: User, reason: str) -> Ticket:
     _set_status(ticket, TicketHistory.Status.REOPEN)
 
     transaction.on_commit(
-        lambda: send_ticket_status_changed_email.delay(ticket_id=str(ticket.pk))
+        lambda: send_ticket_status_changed_email.delay(
+            ticket_id=str(ticket.pk),
+            status=TicketHistory.Status.REOPEN,
+            notify_assignee=True,
+            reason=reason.strip(),
+        )
     )
 
     return ticket
@@ -387,7 +413,9 @@ def resume_ticket(ticket_id, support_user: User) -> Ticket:
     _set_status(ticket, TicketHistory.Status.PROCESSING)
 
     transaction.on_commit(
-        lambda: send_ticket_status_changed_email.delay(ticket_id=str(ticket.pk))
+        lambda: send_ticket_status_changed_email.delay(
+            ticket_id=str(ticket.pk), status=TicketHistory.Status.PROCESSING
+        )
     )
 
     return ticket
@@ -411,7 +439,11 @@ def cancel_ticket(ticket_id, requester_user: User) -> Ticket:
     _set_status(ticket, TicketHistory.Status.CANCELLED)
 
     transaction.on_commit(
-        lambda: send_ticket_status_changed_email.delay(ticket_id=str(ticket.pk))
+        lambda: send_ticket_status_changed_email.delay(
+            ticket_id=str(ticket.pk),
+            status=TicketHistory.Status.CANCELLED,
+            notify_assignee=True,
+        )
     )
 
     return ticket

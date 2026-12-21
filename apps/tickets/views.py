@@ -54,6 +54,7 @@ from .services import (
     TicketConflictError,
     add_ticket_attachments,
     create_comment,
+    open_new_ticket,
     remove_ticket_attachments,
     validate_ticket_update,
 )
@@ -196,9 +197,7 @@ class TicketCreateView(LoginRequiredMixin, CreateView):
         with transaction.atomic():
             form.instance.created_by = self.request.user
             self.object = form.save()
-            TicketHistory.objects.create(
-                ticket=self.object, status=TicketHistory.Status.NEW
-            )
+            open_new_ticket(self.object)
             add_ticket_attachments(self.object, form.cleaned_data["attachments"])
 
         messages.success(self.request, "Ticket created.")

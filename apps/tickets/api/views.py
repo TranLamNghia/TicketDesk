@@ -46,6 +46,7 @@ from apps.tickets.services import (
     claim_ticket,
     close_ticket,
     create_comment,
+    open_new_ticket,
     reassign_ticket,
     reject_ticket,
     reopen_ticket,
@@ -181,7 +182,7 @@ class TicketViewSet(viewsets.ModelViewSet):
 
         with transaction.atomic():
             ticket = serializer.save(created_by=self.request.user)
-            TicketHistory.objects.create(ticket=ticket, status=TicketHistory.Status.NEW)
+            open_new_ticket(ticket)
 
             if attachment_file:
                 AttachmentTicket.objects.create(

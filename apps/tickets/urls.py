@@ -16,5 +16,6 @@ urlpatterns = [
         name="action",
     ),
     path("stats/", views.TicketStatsView.as_view(), name="stats"),
+    path("export/", views.TicketExportView.as_view(), name="export"),
     path("<uuid:pk>/comments/", views.CommentCreateView.as_view(), name="add_comment"),
 ]

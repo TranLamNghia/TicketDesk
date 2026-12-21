@@ -205,6 +205,29 @@ def tickets_with_current_status():
     return Ticket.objects.annotate(current_status=Subquery(get_lastest_status_ticket()))
 
 
+def filter_ticket_list(queryset, filters: dict):
+    if "q" in filters:
+        queryset = queryset.filter(
+            Q(title__icontains=filters["q"]) | Q(description__icontains=filters["q"])
+        )
+    if "status" in filters:
+        queryset = queryset.filter(current_status=filters["status"])
+    if "priority" in filters:
+        queryset = queryset.filter(priority=filters["priority"])
+    if "category" in filters:
+        queryset = queryset.filter(category=filters["category"])
+    return queryset
+
+
+def order_ticket_queue(queryset, ordering: str | None = None):
+    """Order of the IT queue: the chosen ordering, else most severe then oldest."""
+    if ordering:
+        return queryset.order_by(ordering, "pk")
+    return queryset.annotate(priority_rank=PRIORITY_RANK).order_by(
+        "-priority_rank", "created_at", "pk"
+    )
+
+
 def annotate_ticket_status(queryset):
     return queryset.annotate(
         current_status=Coalesce(

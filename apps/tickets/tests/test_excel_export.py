@@ -1,12 +1,15 @@
+import io
 import os
 
 import openpyxl
 import pytest
 from django.core import mail
+from django.core.cache import cache
+from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APIClient
 
-from apps.tickets.models import TicketHistory
+from apps.tickets.models import Ticket, TicketHistory
 from apps.tickets.services import export_tickets_to_excel
 from apps.tickets.tasks import export_tickets_excel_task
 from apps.tickets.tests.factories import (
@@ -58,7 +61,8 @@ def test_export_tickets_excel_task_runs_and_notifies_user(tmp_path, settings):
 
 
 @pytest.mark.django_db
-def test_export_excel_api_permissions():
+def test_export_excel_api_permissions(tmp_path, settings):
+    settings.MEDIA_ROOT = tmp_path
     client = APIClient()
     manager = UserFactory(role=User.Role.IT_MANAGER)
     requester = UserFactory(role=User.Role.REQUESTER)
@@ -73,3 +77,127 @@ def test_export_excel_api_permissions():
     res_req = client.get("/api/v1/tickets/export-excel/")
 
     assert res_req.status_code == status.HTTP_403_FORBIDDEN
+
+    # The file is sent back, then removed from MEDIA_ROOT
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.django_db
+def test_export_excel_task_reads_status_in_one_query(
+    tmp_path, settings, django_assert_max_num_queries
+):
+    settings.MEDIA_ROOT = tmp_path
+    for _ in range(5):
+        ticket = TicketFactory()
+        TicketHistoryFactory(ticket=ticket, status=TicketHistory.Status.PROCESSING)
+
+    with django_assert_max_num_queries(2):
+        result = export_tickets_excel_task.delay(filters={}, notify=False)
+
+    ws = openpyxl.load_workbook(result.result)["Ticket Report"]
+    assert ws.max_row == 6
+    assert {ws.cell(row=row, column=5).value for row in range(2, 7)} == {"PROCESSING"}
+
+
+@pytest.mark.django_db
+def test_export_excel_web_downloads_file_without_email(client, tmp_path, settings):
+    settings.MEDIA_ROOT = tmp_path
+    manager = UserFactory(role=User.Role.IT_MANAGER, email="manager@rainscales.com")
+    TicketFactory(title="Printer on floor 3 is jammed")
+    client.force_login(manager)
+
+    response = client.get(reverse("tickets:export"))
+
+    assert response.status_code == 200
+    assert "spreadsheetml" in response["Content-Type"]
+    assert ".xlsx" in response["Content-Disposition"]
+    ws = openpyxl.load_workbook(io.BytesIO(response.content))["Ticket Report"]
+    assert ws.cell(row=2, column=2).value == "Printer on floor 3 is jammed"
+    # Downloaded straight away: no "report is ready" email, no file left behind
+    assert mail.outbox == []
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.django_db
+def test_export_excel_web_uses_the_list_filters(client, tmp_path, settings):
+    settings.MEDIA_ROOT = tmp_path
+    support = UserFactory(role=User.Role.IT_SUPPORT)
+    TicketFactory(title="VPN drops every hour", priority=Ticket.Priority.URGENT)
+    TicketFactory(title="Request a new mouse", priority=Ticket.Priority.LOW)
+    TicketFactory(title="VPN client update", priority=Ticket.Priority.LOW)
+    client.force_login(support)
+
+    response = client.get(
+        reverse("tickets:export"), {"q": "VPN", "priority": Ticket.Priority.URGENT}
+    )
+
+    ws = openpyxl.load_workbook(io.BytesIO(response.content))["Ticket Report"]
+    titles = [ws.cell(row=row, column=2).value for row in range(2, ws.max_row + 1)]
+    assert titles == ["VPN drops every hour"]
+
+
+@pytest.mark.django_db
+def test_export_excel_web_is_forbidden_for_requester(client):
+    requester = UserFactory(role=User.Role.REQUESTER)
+    client.force_login(requester)
+
+    response = client.get(reverse("tickets:export"))
+
+    assert response.status_code == 403
+
+
+@pytest.mark.django_db
+def test_export_excel_web_redirects_anonymous_user_to_login(client):
+    response = client.get(reverse("tickets:export"))
+
+    assert response.status_code == 302
+    assert reverse("login") in response["Location"]
+
+
+@pytest.mark.django_db
+def test_export_excel_web_refuses_second_export_while_one_is_running(
+    client, tmp_path, settings
+):
+    settings.MEDIA_ROOT = tmp_path
+    manager = UserFactory(role=User.Role.IT_MANAGER)
+    client.force_login(manager)
+    cache.set(f"ticket-export:{manager.pk}", True)
+
+    try:
+        response = client.get(reverse("tickets:export"))
+    finally:
+        cache.delete(f"ticket-export:{manager.pk}")
+
+    assert response.status_code == 429
+    assert "already running" in response.content.decode()
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.django_db
+def test_export_excel_web_releases_lock_after_download(client, tmp_path, settings):
+    settings.MEDIA_ROOT = tmp_path
+    manager = UserFactory(role=User.Role.IT_MANAGER)
+    client.force_login(manager)
+
+    first = client.get(reverse("tickets:export"))
+    second = client.get(reverse("tickets:export"))
+
+    assert first.status_code == 200
+    assert second.status_code == 200
+
+
+@pytest.mark.django_db
+def test_ticket_list_shows_export_button_only_to_it_staff(client):
+    support = UserFactory(role=User.Role.IT_SUPPORT)
+    requester = UserFactory(role=User.Role.REQUESTER)
+
+    client.force_login(support)
+    support_page = client.get(reverse("tickets:list")).content.decode()
+    mine_page = client.get(reverse("tickets:mine")).content.decode()
+    client.force_login(requester)
+    requester_page = client.get(reverse("tickets:list")).content.decode()
+
+    assert 'id="export-excel"' in support_page
+    assert reverse("tickets:export") in support_page
+    assert 'id="export-excel"' not in mine_page
+    assert 'id="export-excel"' not in requester_page

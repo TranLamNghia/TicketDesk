@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load static %}
 
 {% block title %}{% if user.role == 'REQUESTER' or is_mine %}My tickets{% else %}Queue{% endif %} - TicketDesk{% endblock %}
 
@@ -48,7 +49,15 @@
             <a class="badge badge-purple" href="{% url 'tickets:mine' %}?status=REOPEN">{{ workload.reopen_count }} REOPEN waiting</a>
         </div>
         {% endif %}
+        {% if not is_mine %}
+            <button type="button" class="btn btn-secondary" id="export-excel"
+                    data-export-url="{% url 'tickets:export' %}"
+                    title="Download the tickets matching the current filters">Export Excel</button>
+        {% endif %}
     </div>
+    {% if not is_mine %}
+        <p class="message" id="export-status" role="status" aria-live="polite" hidden></p>
+    {% endif %}
 {% endif %}
 
 {# Filters: htmx swaps only the table partial. Options come from TicketFilterForm. #}
@@ -76,4 +85,10 @@
 <div id="ticket-table" class="table-area">
     {% include "tickets/partials/ticket_table.html" %}
 </div>
+{% endblock %}
+
+{% block scripts %}
+{% if user.role != 'REQUESTER' and not is_mine %}
+<script src="{% static 'js/ticket-export.js' %}"></script>
+{% endif %}
 {% endblock %}

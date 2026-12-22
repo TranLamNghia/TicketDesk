@@ -29,6 +29,7 @@ from apps.tickets.selectors import (
     is_solved_window_expired,
     is_support_busy,
 )
+from apps.tickets.validators import check_image_attachment
 from apps.users.models import User
 
 
@@ -565,6 +566,8 @@ def validate_comment_permission(ticket: Ticket, author: User) -> None:
 @transaction.atomic
 def create_comment(ticket: Ticket, author: User, content: str, attachment=None):
     validate_comment_permission(ticket, author)
+    if attachment:
+        check_image_attachment(attachment)
 
     comment = Comment.objects.create(ticket=ticket, author=author, content=content)
 

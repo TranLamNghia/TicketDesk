@@ -232,6 +232,7 @@ sudo chown -R 1000:1000 /srv/ticketdesk/media
 | 2026-12-22 | Redis chết (8.4): `$C stop redis` → quan sát → `$C start redis` | Xem chi tiết ở mục 8.4. Worker tự kết nối lại, **không cần restart**; mất 1 lượt auto-close của beat | Redis trả `PONG` sau **1 s**; worker kết nối lại sau khoảng **10 s** |
 | 2026-12-22 | Khôi phục `media/` (7.4) vào thư mục tạm, so với `media/` đang chạy | **17/17** file đính kèm giống hệt (`diff -rq` không khác); file giải nén thuộc `1001:1002` nên bước `chown` là cần thiết | Giải nén **0,13 s** (bản backup 9 MB) |
 | 2026-12-22 | Hết ổ đĩa (8.3): chạy các lệnh chẩn đoán; không làm đầy ổ thật (nguy hiểm cho database) | Ổ 19 GB, dùng 45%; `backup/` 102 MB, `media/` 9,6 MB, journal 56 MB; 8 image app, có thể thu hồi **1,08 GB**. Chốt chặn `MIN_FREE_MB` đã thử ở lần test script ngày 21/12 | Dưới 1 phút |
+| 2026-12-22 | Redis chết, lần 2, sau khi deploy bản sửa (8.4): `docker stop` → đo → `docker start` | `/healthz/` **503**; đổi trạng thái không còn lỗi; KPI đọc DB; `.delay()` báo lỗi sau **0,8 s**. Worker tự kết nối lại | Redis tắt **12 s**; `/healthz/` về 200 sau **2 s**; worker kết nối lại sau **1 s** |
 
 Số liệu đếm (`select count(*) from tickets`): **10005** → xóa 3 ticket → **10002** → khôi phục → **10005**.
 
@@ -286,7 +287,7 @@ Kết quả diễn tập (Redis dừng khoảng 30 giây, code trước bản s�
 - Chỉ restart `worker beat` nếu sau khoảng 1 phút vẫn không thấy `Connected to redis` trong log.
 - Redis chỉ chứa hàng đợi và cache: mất dữ liệu Redis không mất ticket, nhưng task đang chờ có thể mất.
 
-Bản sửa sau diễn tập (có hiệu lực từ lần deploy `main` kế tiếp):
+Bản sửa sau diễn tập (đã deploy ngày 2026-12-22, PR #34, image `sha-2f70de9`):
 
 | Điểm yếu | Sửa | Hành vi mới khi Redis chết |
 |---|---|---|
@@ -295,8 +296,20 @@ Bản sửa sau diễn tập (có hiệu lực từ lần deploy `main` kế ti�
 | Dashboard KPI lỗi 500 | Lỗi cache thì đọc thẳng DB | Trang hiển thị bình thường (chậm hơn một chút) |
 | `.delay()` treo ~25 s | Task gửi email đặt `ignore_result=True` (không chờ result backend thử lại 20 lần) | Chỉ còn một lần thử kết nối rồi bỏ; email đó vẫn **mất** và có trong log |
 
-- Đo ở Docker local (DNS chậm hơn VM): `.delay()` khi Redis chết từ **195 s** xuống **8 s**. Trên VM, nơi một lần
-  thử mất khoảng 1 s, dự kiến chỉ còn 1–2 s; cần đo lại ở lần diễn tập sau khi deploy.
+- Đo ở Docker local (DNS chậm hơn VM): `.delay()` khi Redis chết từ **195 s** xuống **8 s**.
+
+Diễn tập lại trên production sau khi deploy bản sửa (2026-12-22, 18:16:59 → 18:17:11, Redis tắt 12 s):
+
+| Kiểm tra | Trước bản sửa | Sau bản sửa |
+|---|---|---|
+| `/healthz/` | 200 | **503** `{"status": "error"}`; về 200 sau **2 s** khi bật lại Redis |
+| Việc sau commit (xóa cache KPI) | Ném lỗi → 500 | Không ném lỗi (0,1 s) |
+| KPI dashboard | `ConnectionError` | Đọc DB, đủ 4 chỉ số (0,1 s) |
+| `.delay()` | Treo **25 s** rồi `RuntimeError` | `OperationalError` sau **0,8 s** |
+| Worker | Kết nối lại sau khoảng 10 s | Kết nối lại sau **1 s**; `celery inspect ping` báo 1 node online |
+
+- Cách đo: script chạy trong `manage.py shell` của container `web` (truyền qua stdin, không để lại file trên VM),
+  dùng một ticket id không tồn tại nên không tạo dữ liệu hay email thật.
 - Email bị mất trong lúc Redis chết không tự gửi lại: xem Sentry/log `Error calling` để biết ticket nào cần báo tay.
 
 ### 8.5. Migration lỗi khi deploy (Trên lý thuyết, chưa xử lý thật)

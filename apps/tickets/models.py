@@ -1,9 +1,26 @@
 import os
 import uuid
+from pathlib import Path
 
 from django.conf import settings
 from django.db import models
 from django.db.models import Q
+from django.utils import timezone
+
+
+def _unguessable_path(folder: str, filename: str) -> str:
+    return (
+        f"attachments/{folder}/{timezone.now():%Y/%m}/"
+        f"{uuid.uuid4().hex}/{Path(filename).name}"
+    )
+
+
+def ticket_attachment_path(instance, filename: str) -> str:
+    return _unguessable_path("tickets", filename)
+
+
+def comment_attachment_path(instance, filename: str) -> str:
+    return _unguessable_path("comments", filename)
 
 
 class Category(models.Model):
@@ -160,7 +177,9 @@ class AttachmentTicket(models.Model):
         verbose_name="Ticket",
     )
     url = models.FileField(
-        upload_to="attachments/tickets/%Y/%m/",
+        upload_to=ticket_attachment_path,
+        # The random folder takes 33 of FileField's default 100 characters.
+        max_length=255,
         verbose_name="Attachment",
     )
     size = models.PositiveIntegerField(
@@ -217,7 +236,9 @@ class AttachmentComment(models.Model):
         verbose_name="Comment",
     )
     url = models.FileField(
-        upload_to="attachments/comments/%Y/%m/",
+        upload_to=comment_attachment_path,
+        # The random folder takes 33 of FileField's default 100 characters.
+        max_length=255,
         verbose_name="Attachment",
     )
     size = models.PositiveIntegerField(

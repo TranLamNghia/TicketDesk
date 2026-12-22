@@ -16,7 +16,7 @@ def flush_expired_tokens_task() -> None:
     call_command("flushexpiredtokens")
 
 
-@shared_task(bind=True, max_retries=3, default_retry_delay=60)
+@shared_task(bind=True, max_retries=3, default_retry_delay=60, ignore_result=True)
 def send_password_reset_email(self, user_id: str) -> None:
     try:
         user = User.objects.get(pk=user_id, is_active=True)

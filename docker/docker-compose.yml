@@ -9,6 +9,12 @@ x-app-env: &app-env
   REDIS_CACHE_URL: redis://redis:6379/1
   EMAIL_HOST: mailpit
   EMAIL_PORT: 1025
+  EMAIL_USE_TLS: "False"
+  # Plain HTTP on localhost: no HTTPS redirect or secure-only cookies, and Django
+  # serves attachments because there is no Nginx (production keeps the defaults).
+  DJANGO_SECURE_SSL_REDIRECT: "False"
+  DJANGO_SECURE_COOKIES: "False"
+  DJANGO_SERVE_MEDIA: "True"
 
 services:
   web:
@@ -19,6 +25,8 @@ services:
     environment:
       <<: *app-env
     ports: [ "8000:8000" ]
+    # Shared with worker: it writes Excel exports that web then reads.
+    volumes: [ "../media:/app/media" ]
     depends_on:
       db: { condition: service_healthy }
       redis: { condition: service_started }
@@ -31,6 +39,7 @@ services:
     env_file: ../.env
     environment:
       <<: *app-env
+    volumes: [ "../media:/app/media" ]
     depends_on:
       db: { condition: service_healthy }
       redis: { condition: service_started }

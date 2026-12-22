@@ -34,7 +34,11 @@ from apps.tickets.services import (
     resume_ticket,
     solve_ticket,
 )
-from apps.tickets.tasks import EXPORT_WAIT_SECONDS, wait_for_ticket_export
+from apps.tickets.tasks import (
+    EXPORT_WAIT_SECONDS,
+    export_lock_key,
+    wait_for_ticket_export,
+)
 from apps.users.models import User
 from apps.users.selectors import get_it_supports
 
@@ -367,7 +371,7 @@ class TicketExportView(LoginRequiredMixin, View):
         if not (user.is_superuser or user.is_it_support or user.is_it_manager):
             raise PermissionDenied
 
-        lock_key = f"ticket-export:{user.pk}"
+        lock_key = export_lock_key(user.pk)
         if not cache.add(lock_key, True, timeout=EXPORT_WAIT_SECONDS + 30):
             return HttpResponse(
                 "An export is already running. Please wait for it to finish.",

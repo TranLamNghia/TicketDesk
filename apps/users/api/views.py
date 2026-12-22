@@ -1,10 +1,18 @@
 from django.core.exceptions import ObjectDoesNotExist
 from django.core.exceptions import ValidationError as DjangoValidationError
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import mixins, permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework_simplejwt.views import (
+    TokenBlacklistView,
+    TokenObtainPairView,
+    TokenRefreshView,
+)
 
+from apps.core.openapi import DetailMessage, errors
 from apps.tickets.api.exceptions import SERVICE_EXCEPTIONS, to_api_exception
 from apps.tickets.api.permissions import IsManager, IsSupportOrManager
 from apps.users.api.serializers import (
@@ -40,6 +48,41 @@ def _parse_bool(value):
     return None
 
 
+def _bool_filter(name: str, description: str) -> OpenApiParameter:
+    return OpenApiParameter(name, OpenApiTypes.BOOL, description=description)
+
+
+@extend_schema_view(
+    list=extend_schema(
+        summary="List IT Support accounts (IT Support, IT Manager)",
+        parameters=[
+            _bool_filter("is_active", "Only active / deactivated accounts."),
+            _bool_filter("available", "Only people without a PROCESSING ticket."),
+            OpenApiParameter("search", str, description="Search by username or email."),
+        ],
+        responses={200: ITSupportSerializer(many=True), **errors(401, 403)},
+    ),
+    retrieve=extend_schema(
+        summary="Get an IT Support account",
+        responses={200: ITSupportSerializer, **errors(401, 403, 404)},
+    ),
+    create=extend_schema(
+        summary="Grant the IT Support role to a user (IT Manager)",
+        request=GrantITSupportSerializer,
+        responses={201: ITSupportSerializer, **errors(400, 401, 403, 404)},
+    ),
+    partial_update=extend_schema(
+        summary="Update an IT Support account (IT Manager)",
+        request=ITSupportUpdateSerializer,
+        responses={200: ITSupportSerializer, **errors(400, 401, 403, 404)},
+    ),
+    deactivate=extend_schema(
+        summary="Deactivate an IT Support account (IT Manager)",
+        description="Not allowed while they hold a PROCESSING ticket.",
+        request=None,
+        responses={200: ITSupportSerializer, **errors(400, 401, 403, 404, 409)},
+    ),
+)
 class ITSupportViewSet(
     mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet
 ):
@@ -100,6 +143,12 @@ class ITSupportViewSet(
         return self._support_response(support.pk)
 
 
+@extend_schema(
+    tags=["auth"],
+    summary="Register a requester account",
+    description="Only company email addresses are accepted.",
+    responses={201: RegisteredUserSerializer, **errors(400)},
+)
 class RegisterView(APIView):
     permission_classes = (permissions.AllowAny,)
     authentication_classes = ()
@@ -124,6 +173,12 @@ class RegisterView(APIView):
         )
 
 
+@extend_schema(
+    tags=["auth"],
+    summary="Change password",
+    description="All issued refresh tokens are revoked; other devices must log in again.",
+    responses={200: DetailMessage, **errors(400, 401)},
+)
 class ChangePasswordView(APIView):
     permission_classes = (permissions.IsAuthenticated,)
     serializer_class = ChangePasswordSerializer
@@ -141,6 +196,15 @@ class ChangePasswordView(APIView):
         )
 
 
+@extend_schema(
+    tags=["auth"],
+    summary="Forgot password: send a reset email",
+    description=(
+        "Always returns the same message, whether or not the email exists. Each "
+        "address gets at most 3 reset emails per hour."
+    ),
+    responses={200: DetailMessage, **errors(400)},
+)
 class ForgotPasswordView(APIView):
     permission_classes = (permissions.AllowAny,)
     authentication_classes = ()
@@ -157,6 +221,11 @@ class ForgotPasswordView(APIView):
         )
 
 
+@extend_schema(
+    tags=["auth"],
+    summary="Set a new password with the uid and token from the email",
+    responses={200: DetailMessage, **errors(400)},
+)
 class ResetPasswordView(APIView):
     permission_classes = (permissions.AllowAny,)
     authentication_classes = ()
@@ -178,3 +247,30 @@ class ResetPasswordView(APIView):
             {"detail": "Password has been reset successfully."},
             status=status.HTTP_200_OK,
         )
+
+
+@extend_schema(
+    tags=["auth"],
+    summary="Log in: get access and refresh tokens",
+    responses={200: OpenApiTypes.OBJECT, **errors(401)},
+)
+class LoginView(TokenObtainPairView):
+    pass
+
+
+@extend_schema(
+    tags=["auth"],
+    summary="Get a new access token with a refresh token",
+    responses={200: OpenApiTypes.OBJECT, **errors(401)},
+)
+class RefreshView(TokenRefreshView):
+    pass
+
+
+@extend_schema(
+    tags=["auth"],
+    summary="Log out: revoke a refresh token",
+    responses={200: OpenApiTypes.OBJECT, **errors(401)},
+)
+class LogoutView(TokenBlacklistView):
+    pass

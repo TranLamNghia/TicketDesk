@@ -3,6 +3,7 @@ import os
 
 import openpyxl
 import pytest
+from celery.exceptions import TimeoutError as CeleryTimeoutError
 from django.core import mail
 from django.core.cache import cache
 from django.urls import reverse
@@ -201,3 +202,41 @@ def test_ticket_list_shows_export_button_only_to_it_staff(client):
     assert reverse("tickets:export") in support_page
     assert 'id="export-excel"' not in mine_page
     assert 'id="export-excel"' not in requester_page
+
+
+@pytest.mark.django_db
+def test_export_excel_api_refuses_second_export_while_one_is_running(
+    tmp_path, settings
+):
+    settings.MEDIA_ROOT = tmp_path
+    client = APIClient()
+    manager = UserFactory(role=User.Role.IT_MANAGER)
+    client.force_authenticate(user=manager)
+    cache.set(f"ticket-export:{manager.pk}", True)
+
+    try:
+        response = client.get("/api/v1/tickets/export-excel/")
+    finally:
+        cache.delete(f"ticket-export:{manager.pk}")
+
+    assert response.status_code == status.HTTP_429_TOO_MANY_REQUESTS
+    assert "already running" in response.json()["detail"]
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.django_db
+def test_export_excel_api_returns_503_and_releases_lock_when_worker_is_too_slow(
+    monkeypatch,
+):
+    def too_slow(**kwargs):
+        raise CeleryTimeoutError("The operation timed out.")
+
+    monkeypatch.setattr("apps.tickets.api.views.wait_for_ticket_export", too_slow)
+    client = APIClient()
+    support = UserFactory(role=User.Role.IT_SUPPORT)
+    client.force_authenticate(user=support)
+
+    response = client.get("/api/v1/tickets/export-excel/")
+
+    assert response.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
+    assert cache.get(f"ticket-export:{support.pk}") is None

@@ -88,12 +88,30 @@ REST_FRAMEWORK = {
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 }
 
+API_DESCRIPTION = """
+REST API of TicketDesk, the internal IT helpdesk ticketing system.
+
+**Getting started:** get a token from `POST /api/v1/auth/token/`, click **Authorize**
+and paste the `access` value. Lists are paginated by 20 (`?page=2`); errors return
+`{"detail": "..."}`.
+"""
+
 SPECTACULAR_SETTINGS = {
     "TITLE": "TicketDesk REST API",
-    "DESCRIPTION": "TicketDesk API DOCS",
+    "DESCRIPTION": API_DESCRIPTION,
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
     "COMPONENT_SPLIT_REQUEST": True,
+    # Group endpoints by the first path segment after /api/v1 (auth, tickets, ...).
+    "SCHEMA_PATH_PREFIX": r"/api/v1",
+    "TAGS": [
+        {"name": "auth", "description": "Registration, JWT login, passwords."},
+        {"name": "tickets", "description": "Tickets and their lifecycle."},
+        {"name": "comments", "description": "Comments on tickets."},
+        {"name": "categories", "description": "Ticket categories."},
+        {"name": "it-supports", "description": "IT Support account management."},
+    ],
+    "SWAGGER_UI_SETTINGS": {"persistAuthorization": True},
 }
 
 # Custom User Model

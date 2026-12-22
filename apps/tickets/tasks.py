@@ -20,6 +20,10 @@ from apps.users.models import User
 EXPORT_WAIT_SECONDS = 30
 
 
+def export_lock_key(user_id) -> str:
+    return f"ticket-export:{user_id}"
+
+
 @shared_task
 def auto_close_solved_tickets_task() -> int:
     count = auto_close_solved_tickets()

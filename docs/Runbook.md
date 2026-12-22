@@ -82,6 +82,20 @@ Merge PR vào `main` → GitHub Actions chạy `lint-and-test` → `build-and-pu
 
 Secrets/Variables trên GitHub: `VM_HOST`, `VM_USER`, `VM_SSH_KEY` (secret), `HEALTHCHECK_URL` (variable).
 
+**Khóa SSH:** CI và người vận hành dùng hai khóa riêng, cùng đăng nhập user `deploy`.
+
+| Khóa | Ghi chú trong `~/.ssh/authorized_keys` | Khóa riêng nằm ở |
+|---|---|---|
+| Người vận hành | `deploy` | `~/.ssh/ticketdesk_deploy` trên máy người vận hành |
+| CI | `github-actions-ci@ticketdesk` | Chỉ trong secret `VM_SSH_KEY` (không giữ bản nào trên máy) |
+
+- Xem các khóa đang được phép: `ssh-keygen -lf ~/.ssh/authorized_keys` trên VM.
+- Thu hồi quyền của CI (lộ secret, repo bị xâm nhập): xóa dòng `github-actions-ci@ticketdesk` trong
+  `authorized_keys`. Khóa người vận hành không bị ảnh hưởng.
+- Thay khóa CI: `ssh-keygen -t ed25519 -N '' -C github-actions-ci@ticketdesk -f ticketdesk_ci` → thêm
+  `ticketdesk_ci.pub` vào `authorized_keys` → dán `ticketdesk_ci` vào `VM_SSH_KEY` → Re-run job `deploy` → xóa dòng
+  khóa cũ và file `ticketdesk_ci` trên máy.
+
 ### 3.2. Thủ công (khi CI hỏng hoặc cần deploy một tag cụ thể)
 
 ```bash

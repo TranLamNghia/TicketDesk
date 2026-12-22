@@ -58,11 +58,11 @@ def export_tickets_excel_task(
                 filename = Path(file_path).name
                 send_ticket_notification_email.delay(
                     recipient_email=user.email,
-                    subject="[TicketDesk] Báo cáo danh sách Ticket đã sẵn sàng",
+                    subject="[TicketDesk] Your ticket export is ready",
                     message=(
-                        f"Xin chào {user.username},\n\n"
-                        f"Yêu cầu xuất báo cáo danh sách Ticket của bạn đã hoàn tất.\n"
-                        f"File báo cáo: {filename}\n"
+                        f"Hello {user.username},\n\n"
+                        f"Your ticket list export has finished.\n"
+                        f"File: {filename}\n"
                     ),
                 )
         except User.DoesNotExist:

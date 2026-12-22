@@ -38,7 +38,7 @@ def test_export_tickets_to_excel_creates_valid_file(tmp_path, settings):
     assert "Ticket Report" in wb.sheetnames
     ws = wb["Ticket Report"]
 
-    assert ws.cell(row=1, column=1).value == "Mã ticket"
+    assert ws.cell(row=1, column=1).value == "Ticket ID"
     assert ws.cell(row=2, column=2).value == "Test Ticket Export"
     assert ws.cell(row=2, column=5).value == "PROCESSING"
 
@@ -58,7 +58,7 @@ def test_export_tickets_excel_task_runs_and_notifies_user(tmp_path, settings):
     sent_email = mail.outbox[-1]
 
     assert manager.email in sent_email.to
-    assert "Báo cáo danh sách Ticket đã sẵn sàng" in sent_email.subject
+    assert "Your ticket export is ready" in sent_email.subject
 
 
 @pytest.mark.django_db

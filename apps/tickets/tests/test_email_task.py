@@ -59,7 +59,7 @@ def test_assign_ticket_sends_assigned_notification_email():
     assert len(mail.outbox) >= 1
     sent_email = mail.outbox[-1]
     assert support.email in sent_email.to
-    assert "Bạn được phân công xử lý ticket" in sent_email.subject
+    assert "You have been assigned ticket" in sent_email.subject
     raw_email = sent_email.message().as_bytes()
     parsed = message_from_bytes(raw_email, policy=policy.default)
     assert parsed["Subject"] == sent_email.subject
@@ -79,7 +79,7 @@ def test_create_comment_sends_email_to_counterpart():
     assert len(mail.outbox) >= 1
     sent_email = mail.outbox[-1]
     assert support.email in sent_email.to
-    assert "Có phản hồi mới" in sent_email.subject
+    assert "New comment on ticket" in sent_email.subject
     raw_email = sent_email.message().as_bytes()
     parsed = message_from_bytes(raw_email, policy=policy.default)
     assert parsed["Subject"] == sent_email.subject
@@ -104,7 +104,7 @@ def test_create_ticket_on_web_sends_confirmation_to_requester(client):
     assert len(mail.outbox) == 1
     sent_email = mail.outbox[0]
     assert sent_email.to == [requester.email]
-    assert "Đã tiếp nhận ticket" in sent_email.subject
+    assert "received" in sent_email.subject
     assert "Máy tính không vào được mạng" in sent_email.body
     parsed = message_from_bytes(sent_email.message().as_bytes(), policy=policy.default)
     assert parsed["Subject"] == sent_email.subject
@@ -128,7 +128,7 @@ def test_create_ticket_on_api_sends_confirmation_to_requester():
 
     assert response.status_code == 201
     assert [sent.to for sent in mail.outbox] == [[requester.email]]
-    assert "Đã tiếp nhận ticket" in mail.outbox[0].subject
+    assert "received" in mail.outbox[0].subject
 
 
 @pytest.mark.django_db(transaction=True)
@@ -156,7 +156,7 @@ def test_reopen_ticket_notifies_assignee_with_reason():
     assert [sent.to for sent in mail.outbox] == [[support.email]]
     sent_email = mail.outbox[0]
     assert "REOPEN" in sent_email.body
-    assert "Lý do: Mạng vẫn chập chờn" in sent_email.body
+    assert "Reason: Mạng vẫn chập chờn" in sent_email.body
 
 
 @pytest.mark.django_db(transaction=True)
@@ -197,7 +197,7 @@ def test_reject_ticket_sends_reason_to_requester():
     assert [sent.to for sent in mail.outbox] == [[requester.email]]
     sent_email = mail.outbox[0]
     assert "REJECTED" in sent_email.body
-    assert "Lý do: Yêu cầu không thuộc phạm vi IT\n" in sent_email.body
+    assert "Reason: Yêu cầu không thuộc phạm vi IT\n" in sent_email.body
 
 
 @pytest.mark.django_db(transaction=True)
@@ -227,7 +227,7 @@ def test_delayed_status_email_reports_status_at_time_of_change():
     )
 
     sent_email = mail.outbox[0]
-    assert "trạng thái PROCESSING" in sent_email.body
+    assert "changed to PROCESSING" in sent_email.body
     assert "SOLVED" not in sent_email.body
 
 

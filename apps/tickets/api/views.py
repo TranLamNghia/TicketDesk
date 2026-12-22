@@ -93,7 +93,7 @@ def _get_active_support(user_id):
 class CategoryViewSet(viewsets.ModelViewSet):
     queryset = Category.objects.all()
     serializer_class = CategorySerializer
-    permission_classes = (IsManagerOrReadOnly,)
+    permission_classes = (permissions.IsAuthenticated, IsManagerOrReadOnly)
     filter_backends = (filters.SearchFilter, filters.OrderingFilter)
     search_fields = ("name",)
     ordering_fields = ("name",)

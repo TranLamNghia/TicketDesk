@@ -9,6 +9,7 @@ from django.db import transaction
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
+from django.utils.html import format_html
 from django.views.generic import (
     CreateView,
     DetailView,
@@ -354,6 +355,13 @@ class TicketActionView(LoginRequiredMixin, View):
 class TicketStatsView(LoginRequiredMixin, TemplateView):
     template_name = "tickets/ticket_stats.html"
 
+    def get(self, request, *args, **kwargs):
+        user = cast(User, request.user)
+        if not (user.is_superuser or user.is_it_support or user.is_it_manager):
+            raise PermissionDenied
+
+        return super().get(request, *args, **kwargs)
+
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["kpis"] = get_overview_kpis()
@@ -396,6 +404,12 @@ class TicketExportView(LoginRequiredMixin, View):
         return response
 
 
+def _comment_error(message: str) -> HttpResponse:
+    return HttpResponse(
+        format_html('<p class="text-danger">{}</p>', message), status=400
+    )
+
+
 class CommentCreateView(LoginRequiredMixin, View):
     def post(self, request, pk):
         ticket = get_object_or_404(Ticket, pk=pk)
@@ -409,6 +423,8 @@ class CommentCreateView(LoginRequiredMixin, View):
                 content=content,
                 attachment=attachment,
             )
-        except (PermissionDenied, ValidationError) as ex:
-            return HttpResponse(f'<p class="text-danger">{ex}</p>', status=400)
+        except ValidationError as ex:
+            return _comment_error(" ".join(ex.messages))
+        except PermissionDenied as ex:
+            return _comment_error(str(ex) or "You are not allowed to do this.")
         return render(request, "tickets/partials/comment.html", {"comment": comment})

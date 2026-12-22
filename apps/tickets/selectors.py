@@ -1,3 +1,4 @@
+import logging
 from datetime import timedelta
 
 from django.core.cache import cache
@@ -14,6 +15,7 @@ from django.db.models import (
 )
 from django.db.models.functions import Coalesce
 from django.utils import timezone
+from redis.exceptions import RedisError
 
 from apps.tickets.models import Ticket, TicketHistory
 
@@ -70,6 +72,8 @@ def count_solved_ticket_per_IT_Support():
 
 OVERVIEW_KPIS_CACHE_KEY = "dashboard_overview_kpis"
 
+logger = logging.getLogger(__name__)
+
 
 def invalidate_overview_kpis_cache() -> None:
     cache.delete(OVERVIEW_KPIS_CACHE_KEY)
@@ -78,7 +82,12 @@ def invalidate_overview_kpis_cache() -> None:
 # Overview KPIs
 def get_overview_kpis(use_cache: bool = True):
     if use_cache:
-        cached_data = cache.get(OVERVIEW_KPIS_CACHE_KEY)
+        try:
+            cached_data = cache.get(OVERVIEW_KPIS_CACHE_KEY)
+        except RedisError:
+            logger.warning("KPI cache unavailable, reading from the database")
+            cached_data = None
+            use_cache = False
         if cached_data is not None:
             return cached_data
 
@@ -96,7 +105,10 @@ def get_overview_kpis(use_cache: bool = True):
     )
 
     if use_cache:
-        cache.set(OVERVIEW_KPIS_CACHE_KEY, kpis, timeout=300)
+        try:
+            cache.set(OVERVIEW_KPIS_CACHE_KEY, kpis, timeout=300)
+        except RedisError:
+            logger.warning("KPI cache unavailable, result not cached")
 
     return kpis
 
@@ -203,6 +215,29 @@ def is_resolved_late(ticket: Ticket, resolved_at) -> bool:
 
 def tickets_with_current_status():
     return Ticket.objects.annotate(current_status=Subquery(get_lastest_status_ticket()))
+
+
+def filter_ticket_list(queryset, filters: dict):
+    if "q" in filters:
+        queryset = queryset.filter(
+            Q(title__icontains=filters["q"]) | Q(description__icontains=filters["q"])
+        )
+    if "status" in filters:
+        queryset = queryset.filter(current_status=filters["status"])
+    if "priority" in filters:
+        queryset = queryset.filter(priority=filters["priority"])
+    if "category" in filters:
+        queryset = queryset.filter(category=filters["category"])
+    return queryset
+
+
+def order_ticket_queue(queryset, ordering: str | None = None):
+    """Order of the IT queue: the chosen ordering, else most severe then oldest."""
+    if ordering:
+        return queryset.order_by(ordering, "pk")
+    return queryset.annotate(priority_rank=PRIORITY_RANK).order_by(
+        "-priority_rank", "created_at", "pk"
+    )
 
 
 def annotate_ticket_status(queryset):

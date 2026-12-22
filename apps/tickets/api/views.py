@@ -1,16 +1,25 @@
-from pathlib import Path
 from typing import cast
 
+from celery.exceptions import TimeoutError as CeleryTimeoutError
+from django.core.cache import cache
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
-from django.http import FileResponse, Http404
+from django.http import HttpResponse
 from django_filters.rest_framework import DjangoFilterBackend
-from rest_framework import filters, permissions, status, viewsets
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import (
+    OpenApiParameter,
+    extend_schema,
+    extend_schema_view,
+    inline_serializer,
+)
+from rest_framework import filters, permissions, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError as DRFValidationError
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 
+from apps.core.openapi import errors
 from apps.tickets.api.exceptions import SERVICE_EXCEPTIONS, to_api_exception
 from apps.tickets.api.filters import TicketFilter, TicketOrderingFilter
 from apps.tickets.api.permissions import (
@@ -47,6 +56,7 @@ from apps.tickets.services import (
     claim_ticket,
     close_ticket,
     create_comment,
+    open_new_ticket,
     reassign_ticket,
     reject_ticket,
     reopen_ticket,
@@ -54,7 +64,11 @@ from apps.tickets.services import (
     solve_ticket,
     validate_ticket_update,
 )
-from apps.tickets.tasks import export_tickets_excel_task
+from apps.tickets.tasks import (
+    EXPORT_WAIT_SECONDS,
+    export_lock_key,
+    wait_for_ticket_export,
+)
 from apps.users.models import User
 
 
@@ -68,6 +82,14 @@ def _get_active_support(user_id):
         return None
 
 
+@extend_schema_view(
+    list=extend_schema(summary="List categories"),
+    retrieve=extend_schema(summary="Get a category"),
+    create=extend_schema(summary="Create a category (IT Manager)"),
+    update=extend_schema(summary="Update a category (IT Manager)"),
+    partial_update=extend_schema(summary="Partially update a category (IT Manager)"),
+    destroy=extend_schema(summary="Delete a category (IT Manager)"),
+)
 class CategoryViewSet(viewsets.ModelViewSet):
     queryset = Category.objects.all()
     serializer_class = CategorySerializer
@@ -77,6 +99,142 @@ class CategoryViewSet(viewsets.ModelViewSet):
     ordering_fields = ("name",)
 
 
+TICKET_EXPORT_CONTENT_TYPE = (
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+)
+
+AssignRequest = inline_serializer(
+    name="AssignTicket", fields={"support_id": serializers.UUIDField()}
+)
+ReassignRequest = inline_serializer(
+    name="ReassignTicket",
+    fields={"received_by": serializers.UUIDField(), "reason": serializers.CharField()},
+)
+ReasonRequest = inline_serializer(
+    name="TicketReason", fields={"reason": serializers.CharField()}
+)
+
+
+def _ticket_action(summary, description, request=None, error_codes=(403, 404, 409)):
+    return extend_schema(
+        summary=summary,
+        description=description,
+        request=request,
+        responses={200: TicketListSerializer, **errors(401, *error_codes)},
+    )
+
+
+@extend_schema_view(
+    list=extend_schema(
+        summary="List tickets",
+        description=(
+            "Requesters see only their own tickets; IT Support and IT Manager see all. "
+            "Filter by `status`, `priority`, `category`...; search title and "
+            "description with `search`; sort with `ordering` (`created_at`, `priority`)."
+        ),
+        responses={200: TicketListSerializer(many=True), **errors(401)},
+    ),
+    create=extend_schema(
+        summary="Create a ticket (Requester)",
+        description=(
+            "Send JSON, or `multipart/form-data` with an image in `attachment`. "
+            "The ticket starts as NEW and the requester gets a confirmation email. "
+            "Requesters can create a limited number of tickets per time window."
+        ),
+        responses={201: TicketCreateSerializer, **errors(400, 401, 403, 429)},
+    ),
+    retrieve=extend_schema(
+        summary="Get a ticket",
+        description="Includes status history, comments and attachments.",
+        responses={200: TicketDetailSerializer, **errors(401, 404)},
+    ),
+    update=extend_schema(
+        summary="Update a ticket",
+        description=(
+            "Requesters edit title, description, category and priority while the "
+            "ticket is NEW. IT Support and IT Manager may only change the priority."
+        ),
+        responses={200: TicketCreateSerializer, **errors(400, 401, 403, 404, 409)},
+    ),
+    partial_update=extend_schema(
+        summary="Partially update a ticket",
+        description="Same rules as `PUT`; send only the fields to change.",
+        responses={200: TicketCreateSerializer, **errors(400, 401, 403, 404, 409)},
+    ),
+    queue=extend_schema(
+        summary="IT queue (IT Support, IT Manager)",
+        description=(
+            "Unassigned NEW tickets, highest priority first, then oldest first."
+        ),
+        responses={200: TicketListSerializer(many=True), **errors(401, 403)},
+    ),
+    handled=extend_schema(
+        summary="Handled tickets (IT Support, IT Manager)",
+        description=(
+            "IT Support see the tickets they hold or have handled; IT Managers see "
+            "everyone's and can filter by `assignee`."
+        ),
+        responses={200: TicketListSerializer(many=True), **errors(401, 403)},
+    ),
+    claim=_ticket_action(
+        "Claim a ticket (IT Support)",
+        "NEW → PROCESSING. Each IT Support holds at most one PROCESSING ticket (409).",
+    ),
+    assign=_ticket_action(
+        "Assign a ticket (IT Manager)",
+        "Gives a NEW ticket to an active IT Support, who gets an email.",
+        request=AssignRequest,
+        error_codes=(400, 403, 404, 409),
+    ),
+    reassign=_ticket_action(
+        "Hand over a ticket (assigned IT Support, IT Manager)",
+        "Moves a ticket in progress to another IT Support; a reason is required.",
+        request=ReassignRequest,
+        error_codes=(400, 403, 404, 409),
+    ),
+    solve=_ticket_action(
+        "Mark as solved (assigned IT Support)",
+        "PROCESSING → SOLVED. The requester has 48 hours to close or reopen it; "
+        "after that it is closed automatically.",
+    ),
+    resume=_ticket_action(
+        "Resume a reopened ticket (IT Support)",
+        "REOPEN → PROCESSING, with the same one-PROCESSING-ticket limit.",
+    ),
+    reject=_ticket_action(
+        "Reject a ticket (IT Support, IT Manager)",
+        "The ticket becomes REJECTED; the reason is emailed to the requester.",
+        request=ReasonRequest,
+        error_codes=(400, 403, 404, 409),
+    ),
+    close=_ticket_action(
+        "Close a solved ticket (Requester)",
+        "SOLVED → CLOSED; the assigned IT Support gets an email.",
+        error_codes=(400, 403, 404),
+    ),
+    reopen=_ticket_action(
+        "Reopen a ticket (Requester)",
+        "SOLVED → REOPEN within 48 hours of being solved; a reason is required.",
+        request=ReasonRequest,
+        error_codes=(400, 403, 404, 409),
+    ),
+    cancel=_ticket_action(
+        "Cancel a ticket (Requester)",
+        "Cancels a NEW, PROCESSING or REOPEN ticket.",
+        error_codes=(400, 403, 404),
+    ),
+    export_excel=extend_schema(
+        summary="Export all tickets to Excel (IT Support, IT Manager)",
+        description=(
+            "Runs in Celery and waits up to 30 seconds. One export per user at a "
+            "time (429)."
+        ),
+        responses={
+            (200, TICKET_EXPORT_CONTENT_TYPE): OpenApiTypes.BINARY,
+            **errors(401, 403, 429, 503),
+        },
+    ),
+)
 class TicketViewSet(viewsets.ModelViewSet):
     permission_classes = (permissions.IsAuthenticated, IsTicketAccessAllowed)
     # Tickets are never deleted: finished tickets keep their history
@@ -182,7 +340,7 @@ class TicketViewSet(viewsets.ModelViewSet):
 
         with transaction.atomic():
             ticket = serializer.save(created_by=self.request.user)
-            TicketHistory.objects.create(ticket=ticket, status=TicketHistory.Status.NEW)
+            open_new_ticket(ticket)
 
             if attachment_file:
                 AttachmentTicket.objects.create(
@@ -408,20 +566,51 @@ class TicketViewSet(viewsets.ModelViewSet):
         permission_classes=[IsSupportOrManager],
     )
     def export_excel(self, request):
-        task = export_tickets_excel_task.delay(user_id=str(request.user.pk))
+        lock_key = export_lock_key(request.user.pk)
+        if not cache.add(lock_key, True, timeout=EXPORT_WAIT_SECONDS + 30):
+            return Response(
+                {
+                    "detail": "An export is already running. Please wait for it to finish."
+                },
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+        try:
+            filename, content = wait_for_ticket_export(user_id=str(request.user.pk))
+        except CeleryTimeoutError:
+            return Response(
+                {"detail": "The export took too long. Please try again later."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        finally:
+            cache.delete(lock_key)
 
-        file_path = Path(task.get(timeout=30))
-        if not file_path.exists():
-            raise Http404("File báo cáo không tồn tại.")
-
-        return FileResponse(
-            open(file_path, "rb"),
-            as_attachment=True,
-            filename=file_path.name,
-            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        )
+        response = HttpResponse(content, content_type=TICKET_EXPORT_CONTENT_TYPE)
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+        return response
 
 
+@extend_schema_view(
+    list=extend_schema(
+        summary="List comments",
+        description="Requesters only see comments on their own tickets.",
+        parameters=[
+            OpenApiParameter(
+                "ticket",
+                OpenApiTypes.UUID,
+                description="Only comments of this ticket.",
+            )
+        ],
+    ),
+    retrieve=extend_schema(summary="Get a comment"),
+    create=extend_schema(
+        summary="Add a comment",
+        description=(
+            "Send `multipart/form-data` with an image in `attachment`. The other side "
+            "of the ticket gets an email. Finished tickets cannot be commented on."
+        ),
+        responses={201: CommentSerializer, **errors(400, 401, 403, 404, 409)},
+    ),
+)
 class CommentViewSet(viewsets.ModelViewSet):
     serializer_class = CommentSerializer
     permission_classes = (permissions.IsAuthenticated,)

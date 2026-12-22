@@ -1,0 +1,87 @@
+﻿// Use DBML to define your database structure
+// Docs: https://dbml.dbdiagram.io/docs
+
+Table categories {
+  id uuid [primary key]
+  name varchar
+}
+
+Table users {
+  id uuid [primary key]
+  username varchar
+  email varchar
+  role enum
+  hash_password char
+  is_active bit
+  created_at timestamp
+}
+
+Table tickets {
+  id uuid [primary key]
+  title varchar
+  description text [note: 'Content of the ticket']
+  priority enum
+  created_by uuid
+  category_id uuid
+  assignee uuid
+  note text [null]
+  created_at timestamp
+}
+
+Table ticket_history {
+  id uuid [primary key]
+  ticket_id uuid
+  status enum
+  update_status_at timestamp
+}
+
+Table attachment_ticket {
+  id uuid [primary key]
+  ticket_id uuid
+  url varchar
+  size int
+}
+
+Table comments {
+  id uuid [primary key]
+  ticket_id uuid
+  author uuid
+  content varchar
+  comment_at timestamp
+}
+
+Table attachment_comment {
+  id uuid [primary key]
+  comment_id uuid
+  url varchar
+  size int
+}
+
+Table assignment_history {
+  id uuid [primary key]
+  ticket_id uuid
+  sent_by uuid
+  received_by uuid
+  reason text [not null]
+  assigned_at timestamp
+}
+
+Ref: users.id < tickets.created_by
+
+Ref: users.id < tickets.assignee
+
+Ref: categories.id < tickets.category_id
+
+Ref: tickets.id <? attachment_ticket.ticket_id
+
+Ref: tickets.id <? comments.ticket_id
+
+Ref: comments.id <? attachment_comment.comment_id
+
+Ref: tickets.id <? assignment_history.ticket_id
+
+Ref: users.id <? assignment_history.sent_by
+
+Ref: users.id <? assignment_history.received_by
+
+Ref: ticket_history.ticket_id > tickets.id

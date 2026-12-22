@@ -67,14 +67,14 @@ def send_ticket_status_changed_email(
         current_status = status or get_current_status(ticket)
 
         from_email = getattr(settings, "DEFAULT_FROM_EMAIL", "noreply@rainscales.com")
-        subject = f"[TicketDesk] Ticket #{short_ticket_id(ticket)} vừa được cập nhật trạng thái"
+        subject = f"[TicketDesk] Ticket #{short_ticket_id(ticket)} status updated"
         message = (
-            f"Xin chào {recipient.username},\n\n"
-            f"Ticket '{ticket.title}' đã chuyển sang trạng thái {current_status}\n"
+            f"Hello {recipient.username},\n\n"
+            f"The status of ticket '{ticket.title}' changed to {current_status}.\n"
         )
 
         if reason:
-            message += f"Lý do: {reason}\n"
+            message += f"Reason: {reason}\n"
         send_mail(
             subject=subject,
             message=message,
@@ -99,12 +99,12 @@ def send_ticket_created_email(self, ticket_id: str):
             return
 
         from_email = getattr(settings, "DEFAULT_FROM_EMAIL", "noreply@rainscales.com")
-        subject = f"[TicketDesk] Đã tiếp nhận ticket #{short_ticket_id(ticket)}"
+        subject = f"[TicketDesk] Ticket #{short_ticket_id(ticket)} received"
         message = (
-            f"Xin chào {requester.username},\n\n"
-            f"Ticket '{ticket.title}' của bạn đã được gửi tới bộ phận IT.\n"
-            f"Độ ưu tiên: {ticket.priority}\n"
-            f"Trạng thái: NEW, đang chờ IT Support tiếp nhận.\n"
+            f"Hello {requester.username},\n\n"
+            f"Your ticket '{ticket.title}' has been sent to the IT team.\n"
+            f"Priority: {ticket.priority}\n"
+            f"Status: NEW, waiting for an IT Support to pick it up.\n"
         )
         send_mail(
             subject=subject,
@@ -133,16 +133,16 @@ def send_ticket_assigned_email(
 
         from_email = getattr(settings, "DEFAULT_FROM_EMAIL", "noreply@rainscales.com")
         subject = (
-            f"[TicketDesk] Bạn được phân công xử lý ticket #{short_ticket_id(ticket)}"
+            f"[TicketDesk] You have been assigned ticket #{short_ticket_id(ticket)}"
         )
         message = (
-            f"Xin chào {assignee.username},\n\n"
-            f"Bạn vừa được phân công xử lý ticket: {ticket.title}\n"
-            f"Độ ưu tiên: {ticket.priority}\n"
+            f"Hello {assignee.username},\n\n"
+            f"You have been assigned ticket: {ticket.title}\n"
+            f"Priority: {ticket.priority}\n"
         )
 
         if reason:
-            message += f"Lý do phân công/bàn giao: {reason}\n"
+            message += f"Reason for assignment: {reason}\n"
         send_mail(
             subject=subject,
             message=message,
@@ -176,10 +176,10 @@ def send_comment_notification_email(self, comment_id: str):
             return
 
         from_email = getattr(settings, "DEFAULT_FROM_EMAIL", "noreply@rainscales.com")
-        subject = f"[TicketDesk] Có phản hồi mới trên ticket #{short_ticket_id(ticket)}"
+        subject = f"[TicketDesk] New comment on ticket #{short_ticket_id(ticket)}"
         message = (
-            f"Xin chào {recipient.username},\n\n"
-            f"{comment.author.username} vừa bình luận trên ticket '{ticket.title}':\n\n"
+            f"Hello {recipient.username},\n\n"
+            f"{comment.author.username} commented on ticket '{ticket.title}':\n\n"
             f'"{comment.content}"\n'
         )
         send_mail(

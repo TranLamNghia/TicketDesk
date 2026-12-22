@@ -619,14 +619,14 @@ def export_tickets_to_excel(
     ws.title = "Ticket Report"
 
     headers = [
-        "Mã ticket",
-        "Tiêu đề",
-        "Danh mục",
-        "Độ ưu tiên",
-        "Trạng thái",
-        "Người tạo",
-        "Người xử lý",
-        "Ngày tạo",
+        "Ticket ID",
+        "Title",
+        "Category",
+        "Priority",
+        "Status",
+        "Created by",
+        "Assignee",
+        "Created at",
     ]
     ws.append(headers)
 
@@ -653,7 +653,7 @@ def export_tickets_to_excel(
                 ticket.priority,
                 current_status,
                 ticket.created_by.username if ticket.created_by else "",
-                ticket.assignee.username if ticket.assignee else "Chưa ai nhận",
+                ticket.assignee.username if ticket.assignee else "Unassigned",
                 ticket.created_at.strftime("%Y-%m-%d %H:%M:%S"),
             ]
         )

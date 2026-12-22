@@ -157,3 +157,4 @@ và mỗi lần push lên `develop`/`main`.
 | [Cấu trúc dự án](docs/Project_Structure.md) | Vai trò từng module |
 | [Quyết định kiến trúc (ADR)](docs/Architecture_Decisions.md) | Các lựa chọn thiết kế và lý do |
 | [Runbook](docs/Runbook.md) | Deploy, rollback, backup/khôi phục, xử lý sự cố |
+| [Kiểm thử tải](docs/Load_Test.md) | Đo ở 10 nghìn và 1 triệu ticket, phương án khi dữ liệu tăng 100 lần |

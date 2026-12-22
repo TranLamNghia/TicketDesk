@@ -1,3 +1,4 @@
+import logging
 from datetime import timedelta
 
 from django.core.cache import cache
@@ -14,6 +15,7 @@ from django.db.models import (
 )
 from django.db.models.functions import Coalesce
 from django.utils import timezone
+from redis.exceptions import RedisError
 
 from apps.tickets.models import Ticket, TicketHistory
 
@@ -70,6 +72,8 @@ def count_solved_ticket_per_IT_Support():
 
 OVERVIEW_KPIS_CACHE_KEY = "dashboard_overview_kpis"
 
+logger = logging.getLogger(__name__)
+
 
 def invalidate_overview_kpis_cache() -> None:
     cache.delete(OVERVIEW_KPIS_CACHE_KEY)
@@ -78,7 +82,12 @@ def invalidate_overview_kpis_cache() -> None:
 # Overview KPIs
 def get_overview_kpis(use_cache: bool = True):
     if use_cache:
-        cached_data = cache.get(OVERVIEW_KPIS_CACHE_KEY)
+        try:
+            cached_data = cache.get(OVERVIEW_KPIS_CACHE_KEY)
+        except RedisError:
+            logger.warning("KPI cache unavailable, reading from the database")
+            cached_data = None
+            use_cache = False
         if cached_data is not None:
             return cached_data
 
@@ -96,7 +105,10 @@ def get_overview_kpis(use_cache: bool = True):
     )
 
     if use_cache:
-        cache.set(OVERVIEW_KPIS_CACHE_KEY, kpis, timeout=300)
+        try:
+            cache.set(OVERVIEW_KPIS_CACHE_KEY, kpis, timeout=300)
+        except RedisError:
+            logger.warning("KPI cache unavailable, result not cached")
 
     return kpis
 

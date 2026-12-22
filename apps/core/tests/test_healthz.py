@@ -1,5 +1,6 @@
 import pytest
 from django.db import OperationalError
+from redis.exceptions import ConnectionError as RedisConnectionError
 
 
 @pytest.mark.django_db
@@ -42,3 +43,17 @@ def test_healthz_rejects_post(client):
     response = client.post("/healthz/")
 
     assert response.status_code == 405
+
+
+@pytest.mark.django_db
+def test_healthz_returns_503_when_redis_is_unreachable(client, monkeypatch):
+    class BrokenCache:
+        def get(self, key):
+            raise RedisConnectionError("Error -3 connecting to redis:6379")
+
+    monkeypatch.setattr("apps.core.views.cache", BrokenCache())
+
+    response = client.get("/healthz/")
+
+    assert response.status_code == 503
+    assert response.json() == {"status": "error"}

@@ -59,16 +59,18 @@ def _lock_users(*users) -> None:
         list(User.objects.select_for_update().filter(pk__in=ids).order_by("pk"))
 
 
+def _after_commit(func) -> None:
+    transaction.on_commit(func, robust=True)
+
+
 def _set_status(ticket: Ticket, status: str) -> TicketHistory:
-    transaction.on_commit(invalidate_overview_kpis_cache)
+    _after_commit(invalidate_overview_kpis_cache)
     return TicketHistory.objects.create(ticket=ticket, status=status)
 
 
 def open_new_ticket(ticket: Ticket) -> TicketHistory:
     history = _set_status(ticket, TicketHistory.Status.NEW)
-    transaction.on_commit(
-        lambda: send_ticket_created_email.delay(ticket_id=str(ticket.pk))
-    )
+    _after_commit(lambda: send_ticket_created_email.delay(ticket_id=str(ticket.pk)))
     return history
 
 
@@ -104,7 +106,7 @@ def claim_ticket(ticket_id, support_user: User) -> Ticket:
     # Change ticket status: PROCESSING
     _set_status(ticket, TicketHistory.Status.PROCESSING)
 
-    transaction.on_commit(
+    _after_commit(
         lambda: send_ticket_status_changed_email.delay(
             ticket_id=str(ticket.pk), status=TicketHistory.Status.PROCESSING
         )
@@ -174,7 +176,7 @@ def reassign_ticket(ticket_id, sent_by: User, received_by: User, reason: str) ->
         reason=reason.strip(),
     )
 
-    transaction.on_commit(
+    _after_commit(
         lambda: send_ticket_assigned_email.delay(
             ticket_id=str(ticket.pk),
             assignee_id=str(received_by.pk),
@@ -223,7 +225,7 @@ def assign_ticket(ticket_id, support_user: User, assigned_by: User) -> Ticket:
         reason="Initial assignment by Manager.",
     )
 
-    transaction.on_commit(
+    _after_commit(
         lambda: send_ticket_assigned_email.delay(
             ticket_id=str(ticket.id), assignee_id=str(support_user.pk)
         )
@@ -250,7 +252,7 @@ def solve_ticket(ticket_id, support_user: User) -> Ticket:
 
     _set_status(ticket, TicketHistory.Status.SOLVED)
 
-    transaction.on_commit(
+    _after_commit(
         lambda: send_ticket_status_changed_email.delay(
             ticket_id=str(ticket.pk), status=TicketHistory.Status.SOLVED
         )
@@ -288,7 +290,7 @@ def reject_ticket(ticket_id, support_user: User, reason: str) -> Ticket:
     ticket.save(update_fields=["note"])
     _set_status(ticket, TicketHistory.Status.REJECTED)
 
-    transaction.on_commit(
+    _after_commit(
         lambda: send_ticket_status_changed_email.delay(
             ticket_id=str(ticket.pk),
             status=TicketHistory.Status.REJECTED,
@@ -317,7 +319,7 @@ def close_ticket(ticket_id, requester_user: User) -> Ticket:
 
     _set_status(ticket, TicketHistory.Status.CLOSED)
 
-    transaction.on_commit(
+    _after_commit(
         lambda: send_ticket_status_changed_email.delay(
             ticket_id=str(ticket.pk),
             status=TicketHistory.Status.CLOSED,
@@ -378,7 +380,7 @@ def reopen_ticket(ticket_id, requester_user: User, reason: str) -> Ticket:
     ticket.save(update_fields=["note"])
     _set_status(ticket, TicketHistory.Status.REOPEN)
 
-    transaction.on_commit(
+    _after_commit(
         lambda: send_ticket_status_changed_email.delay(
             ticket_id=str(ticket.pk),
             status=TicketHistory.Status.REOPEN,
@@ -412,7 +414,7 @@ def resume_ticket(ticket_id, support_user: User) -> Ticket:
 
     _set_status(ticket, TicketHistory.Status.PROCESSING)
 
-    transaction.on_commit(
+    _after_commit(
         lambda: send_ticket_status_changed_email.delay(
             ticket_id=str(ticket.pk), status=TicketHistory.Status.PROCESSING
         )
@@ -438,7 +440,7 @@ def cancel_ticket(ticket_id, requester_user: User) -> Ticket:
 
     _set_status(ticket, TicketHistory.Status.CANCELLED)
 
-    transaction.on_commit(
+    _after_commit(
         lambda: send_ticket_status_changed_email.delay(
             ticket_id=str(ticket.pk),
             status=TicketHistory.Status.CANCELLED,
@@ -520,7 +522,7 @@ def change_ticket_priority(ticket_id, user: User, priority: str) -> Ticket:
     if ticket.priority != priority:
         ticket.priority = priority
         ticket.save(update_fields=["priority"])
-        transaction.on_commit(invalidate_overview_kpis_cache)
+        _after_commit(invalidate_overview_kpis_cache)
 
     return ticket
 
@@ -571,7 +573,7 @@ def create_comment(ticket: Ticket, author: User, content: str, attachment=None):
             comment=comment, url=attachment, size=attachment.size
         )
 
-    transaction.on_commit(
+    _after_commit(
         lambda: send_comment_notification_email.delay(comment_id=str(comment.pk))
     )
 
@@ -590,7 +592,7 @@ def remove_ticket_attachments(ticket: Ticket, attachments) -> None:
         attachment.delete()
 
     # Remove the files only once the rows are really gone.
-    transaction.on_commit(
+    _after_commit(
         lambda: [attachment.url.delete(save=False) for attachment in attachments]
     )
 

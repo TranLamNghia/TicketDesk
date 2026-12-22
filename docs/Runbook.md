@@ -2,8 +2,9 @@
 
 Tài liệu dành cho người trực vận hành: làm gì, gõ lệnh nào, theo thứ tự nào.
 Các mục deploy, rollback, backup/khôi phục database, giám sát và các sự cố trong mục 10 đã được thực hiện
-thật trên production. Các mục 7.4 (khôi phục `media/`), 8.3 (hết ổ đĩa) và 8.4 (Redis chết) là quy trình
-chưa diễn tập.
+thật trên production. Mục 7.4 (khôi phục `media/`), 8.3 (hết ổ đĩa) và 8.4 (Redis chết) đã diễn tập ngày
+2026-12-22 (mục 7.5); riêng 8.3 chỉ diễn tập phần chẩn đoán, không cố ý làm đầy ổ. Mục 8.5 (migration lỗi)
+vẫn là quy trình trên lý thuyết.
 
 - Site: https://ticketdesk-tlnghia.duckdns.org
 - Health check: https://ticketdesk-tlnghia.duckdns.org/healthz/ (`{"status": "ok"}` / HTTP 503 khi mất DB)
@@ -218,6 +219,9 @@ tar -tzf backup/media_YYYY-MM-DD_HHMMSS.tgz | head
 tar -xzf backup/media_YYYY-MM-DD_HHMMSS.tgz -C /srv/ticketdesk
 sudo chown -R 1000:1000 /srv/ticketdesk/media
 ```
+- Bước `chown` là bắt buộc: `tar` chạy bằng user `deploy` nên file giải nén thuộc `1001:1002`, trong khi
+  container chạy bằng user `app` (uid `1000`) và cần ghi được vào `media/` khi người dùng tải file lên.
+- Muốn xem trước mà không đụng file thật: giải nén vào thư mục tạm rồi `diff -rq <tạm>/media/attachments media/attachments`.
 
 ### 7.5. Nhật ký diễn tập
 
@@ -225,6 +229,9 @@ sudo chown -R 1000:1000 /srv/ticketdesk/media
 |---|---|---|---|
 | 2026-12-16 | backup → xóa vài ticket qua admin → `restore.sh` | Số ticket trở về như trước khi xóa; `/healthz/` ok | `restore.sh`: **5,5 s** (`real 0m5.514s`) + vài giây Gunicorn khởi động |
 | 2026-12-21 | `restore.sh` bản mới (có chờ `/healthz/`) từ bản backup vừa tạo khi deploy | Số ticket **10005** → **10005**; script tự chờ đến khi `/healthz/` ok (2 lần thử lỗi lúc Gunicorn đang khởi động) | **27 s** (`real 0m26.998s`), đã gồm thời gian Gunicorn khởi động |
+| 2026-12-22 | Redis chết (8.4): `$C stop redis` → quan sát → `$C start redis` | Xem chi tiết ở mục 8.4. Worker tự kết nối lại, **không cần restart**; mất 1 lượt auto-close của beat | Redis trả `PONG` sau **1 s**; worker kết nối lại sau khoảng **10 s** |
+| 2026-12-22 | Khôi phục `media/` (7.4) vào thư mục tạm, so với `media/` đang chạy | **17/17** file đính kèm giống hệt (`diff -rq` không khác); file giải nén thuộc `1001:1002` nên bước `chown` là cần thiết | Giải nén **0,13 s** (bản backup 9 MB) |
+| 2026-12-22 | Hết ổ đĩa (8.3): chạy các lệnh chẩn đoán; không làm đầy ổ thật (nguy hiểm cho database) | Ổ 19 GB, dùng 45%; `backup/` 102 MB, `media/` 9,6 MB, journal 56 MB; 8 image app, có thể thu hồi **1,08 GB**. Chốt chặn `MIN_FREE_MB` đã thử ở lần test script ngày 21/12 | Dưới 1 phút |
 
 Số liệu đếm (`select count(*) from tickets`): **10005** → xóa 3 ticket → **10002** → khôi phục → **10005**.
 
@@ -243,7 +250,7 @@ Số liệu đếm (`select count(*) from tickets`): **10005** → xóa 3 ticket
 2. Log lỗi `failed to resolve host 'db'` = container `db` không chạy (DNS nội bộ Docker chỉ có tên của container đang chạy).
 3. `$C logs --tail=100 db` — xem có lỗi đĩa đầy, dữ liệu hỏng không. Hỏng dữ liệu → mục 7.3.
 
-### 8.3. Hết ổ đĩa (Trên lý thuyết, chưa xử lý thật)
+### 8.3. Hết ổ đĩa (đã diễn tập phần chẩn đoán, 2026-12-22)
 ```bash
 df -h /                                   # dùng > 90% là nguy hiểm
 docker system df                          # image/volume/cache chiếm bao nhiêu
@@ -258,14 +265,39 @@ sudo journalctl --vacuum-size=200M
 - Xử lý: giải phóng chỗ bằng các lệnh trên rồi chạy lại; chỉ dùng `SKIP_BACKUP=1` khi buộc phải deploy bản sửa ngay.
 - **Không** dùng `docker volume prune` / `docker compose down -v`: xóa luôn dữ liệu PostgreSQL.
 
-### 8.4. Redis chết (Trên lý thuyết, chưa xử lý thật)
-Triệu chứng: email không được gửi, task Celery đứng, trang dùng cache báo lỗi 500.
+### 8.4. Redis chết (đã diễn tập, 2026-12-22)
 ```bash
 $C ps redis
 $C exec redis redis-cli ping              # mong đợi PONG
-$C restart redis && $C restart worker beat
+$C start redis                            # hoặc: $C restart redis
+$C logs --tail=20 worker | grep -i "Connected to redis"   # worker tự kết nối lại
 ```
-Redis chỉ chứa hàng đợi và cache: mất dữ liệu Redis không mất ticket, nhưng task đang chờ có thể mất.
+Kết quả diễn tập (Redis dừng khoảng 30 giây, code trước bản sửa bên dưới):
+
+| Thành phần | Khi Redis chết | Sau khi bật lại |
+|---|---|---|
+| `/healthz/`, trang đăng nhập | Vẫn **200** (session nằm trong PostgreSQL) → **UptimeRobot không báo động** | 200 |
+| Trang dùng cache (KPI dashboard) | `ConnectionError` → lỗi 500 | Bình thường |
+| Đổi trạng thái ticket (nhận, giải quyết, đóng…) | Lưu vào DB **thành công**, nhưng xóa cache KPI sau commit lỗi → người dùng thấy 500 dù thao tác đã lưu | Bình thường |
+| Gửi email (`.delay`) | Treo khoảng **25 s** rồi `RuntimeError`; email đó **mất**, không tự gửi lại | Bình thường |
+| Worker | Log `Cannot connect to redis` mỗi vài giây | **Tự kết nối lại** sau khoảng 10 s, không cần restart |
+| Beat | Lượt `auto-close` đúng lúc Redis chết bị bỏ (`SchedulingError`) | Lượt kế tiếp (16:15) gửi và chạy thành công |
+
+- Chỉ restart `worker beat` nếu sau khoảng 1 phút vẫn không thấy `Connected to redis` trong log.
+- Redis chỉ chứa hàng đợi và cache: mất dữ liệu Redis không mất ticket, nhưng task đang chờ có thể mất.
+
+Bản sửa sau diễn tập (có hiệu lực từ lần deploy `main` kế tiếp):
+
+| Điểm yếu | Sửa | Hành vi mới khi Redis chết |
+|---|---|---|
+| UptimeRobot không thấy | `/healthz/` kiểm tra cả Redis | `/healthz/` trả **503** → UptimeRobot báo động; `deploy.sh` cũng dừng |
+| Đổi trạng thái đã lưu nhưng báo 500 | Các việc sau commit chạy với `on_commit(..., robust=True)` | Thao tác thành công như bình thường; lỗi xóa cache / gửi email được ghi log và lên Sentry |
+| Dashboard KPI lỗi 500 | Lỗi cache thì đọc thẳng DB | Trang hiển thị bình thường (chậm hơn một chút) |
+| `.delay()` treo ~25 s | Task gửi email đặt `ignore_result=True` (không chờ result backend thử lại 20 lần) | Chỉ còn một lần thử kết nối rồi bỏ; email đó vẫn **mất** và có trong log |
+
+- Đo ở Docker local (DNS chậm hơn VM): `.delay()` khi Redis chết từ **195 s** xuống **8 s**. Trên VM, nơi một lần
+  thử mất khoảng 1 s, dự kiến chỉ còn 1–2 s; cần đo lại ở lần diễn tập sau khi deploy.
+- Email bị mất trong lúc Redis chết không tự gửi lại: xem Sentry/log `Error calling` để biết ticket nào cần báo tay.
 
 ### 8.5. Migration lỗi khi deploy (Trên lý thuyết, chưa xử lý thật)
 - `deploy.sh` dừng ở bước `migrate` (`set -e`) **trước** khi khởi động lại service → bản cũ vẫn đang chạy.

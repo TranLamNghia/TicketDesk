@@ -30,7 +30,7 @@ def short_ticket_id(ticket: Ticket) -> str:
     return str(ticket.pk)[:8]
 
 
-@shared_task(bind=True, max_retries=3, default_retry_delay=60)
+@shared_task(bind=True, max_retries=3, default_retry_delay=60, ignore_result=True)
 def send_ticket_notification_email(
     self, recipient_email: str, subject: str, message: str
 ):
@@ -46,7 +46,7 @@ def send_ticket_notification_email(
         raise self.retry(exc=exc)
 
 
-@shared_task(bind=True, max_retries=3, default_retry_delay=60)
+@shared_task(bind=True, max_retries=3, default_retry_delay=60, ignore_result=True)
 def send_ticket_status_changed_email(
     self,
     ticket_id: str,
@@ -88,7 +88,7 @@ def send_ticket_status_changed_email(
         raise self.retry(exc=exc)
 
 
-@shared_task(bind=True, max_retries=3, default_retry_delay=60)
+@shared_task(bind=True, max_retries=3, default_retry_delay=60, ignore_result=True)
 def send_ticket_created_email(self, ticket_id: str):
     try:
         ticket = Ticket.objects.select_related("created_by").get(pk=ticket_id)
@@ -119,7 +119,7 @@ def send_ticket_created_email(self, ticket_id: str):
         raise self.retry(exc=exc)
 
 
-@shared_task(bind=True, max_retries=3, default_retry_delay=60)
+@shared_task(bind=True, max_retries=3, default_retry_delay=60, ignore_result=True)
 def send_ticket_assigned_email(
     self, ticket_id: str, assignee_id: str, reason: str = ""
 ):
@@ -156,7 +156,7 @@ def send_ticket_assigned_email(
         raise self.retry(exc=exc)
 
 
-@shared_task(bind=True, max_retries=3, default_retry_delay=60)
+@shared_task(bind=True, max_retries=3, default_retry_delay=60, ignore_result=True)
 def send_comment_notification_email(self, comment_id: str):
     try:
         comment = Comment.objects.select_related(
